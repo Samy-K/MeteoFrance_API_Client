@@ -113,6 +113,7 @@ def test_add_quality_flags(subset_manager: DatasetManager) -> None:
 def test_save_subset_as_csv(
     subset_manager: DatasetManager, station_info: pd.DataFrame, tmp_path: Path
 ) -> None:
+    before = subset_manager.data.copy(deep=True)
     subset_manager.save_subset_as_csv(
         station_name="99999001_STATION-TEST",
         start_year=2020,
@@ -120,20 +121,77 @@ def test_save_subset_as_csv(
         station_info=station_info,
         output_dir=str(tmp_path),
     )
-    out = tmp_path / "RAW_DATA_99999001_STATION-TEST_2020-2020.csv"
+    out = tmp_path / "DONNEES_HORAIRES_99999001_STATION-TEST_2020-2020.csv"
     assert out.is_file()
     text = out.read_text(encoding="utf-8")
     lines = text.splitlines()
     meta = [ln for ln in lines if ln.startswith("#")]
     assert meta, "Expected #-prefixed station metadata lines"
-    assert any("ID" in ln and "99999001" in ln for ln in meta)
-    assert any("Name" in ln and "STATION-TEST" in ln for ln in meta)
-    # Data header follows metadata comments.
+    assert any("Identifiant" in ln and "99999001" in ln for ln in meta)
+    assert any("Nom" in ln and "STATION-TEST" in ln for ln in meta)
+    assert any("Date_debut" in ln for ln in meta)
+    assert any("Date_fin" in ln for ln in meta)
+    assert not any("StartDate" in ln or "EndDate" in ln for ln in meta)
+    assert not any("#Name" in ln for ln in meta)
+    # Data header follows metadata comments — French export columns.
     first_data_line = next(ln for ln in lines if not ln.startswith("#"))
-    assert first_data_line.startswith("DATE")
+    assert first_data_line.startswith("Date_heure")
+    assert "Temperature_air_C" in first_data_line
+    assert "Precipitations_horaires_mm" in first_data_line
+    assert "DATE," not in first_data_line and not first_data_line.startswith("DATE")
     body = pd.read_csv(out, comment="#")
     assert len(body) == len(subset_manager.data)
-    assert "T" in body.columns
+    assert "Temperature_air_C" in body.columns
+    assert "T" not in body.columns
+    # Numeric values and timestamps unchanged on the export projection.
+    assert body["Temperature_air_C"].iloc[0] == pytest.approx(
+        float(before["T"].iloc[0])
+    )
+    assert pd.Timestamp(body["Date_heure"].iloc[0]) == before["DATE"].iloc[0]
+    # Internal dataset not mutated by export.
+    pd.testing.assert_frame_equal(subset_manager.data, before)
+
+
+def test_save_subset_as_csv_translates_flags_without_mutating_source(
+    subset_manager: DatasetManager, station_info: pd.DataFrame, tmp_path: Path
+) -> None:
+    n = len(subset_manager.data)
+    flags_t = pd.Series([""] * n, index=subset_manager.data.index)
+    flags_t.iloc[0] = "ABSURD|CONTEXTUAL"
+    flags_t.iloc[1] = "MISSING"
+    flags_ff = pd.Series([""] * n, index=subset_manager.data.index)
+    flags_ff.iloc[2] = "JUMP"
+    subset_manager.add_quality_flags(
+        {"T": {"flags": flags_t}, "FF": {"flags": flags_ff}}
+    )
+    columns_before = list(subset_manager.data.columns)
+    flag_t_before = subset_manager.data["FLAG_T"].copy()
+    flag_ff_before = subset_manager.data["FLAG_FF"].copy()
+
+    subset_manager.save_subset_as_csv(
+        station_name="99999001_STATION-TEST",
+        start_year=2020,
+        end_year=2020,
+        station_info=station_info,
+        output_dir=str(tmp_path),
+    )
+    out = tmp_path / "DONNEES_HORAIRES_99999001_STATION-TEST_2020-2020.csv"
+    body = pd.read_csv(out, comment="#")
+    assert "Qualite_Temperature_air" in body.columns
+    assert "Qualite_Vitesse_vent" in body.columns
+    assert "FLAG_T" not in body.columns
+    assert body["Qualite_Temperature_air"].iloc[0] == (
+        "HORS_BORNES|ANOMALIE_CONTEXTUELLE"
+    )
+    assert body["Qualite_Temperature_air"].iloc[1] == "MANQUANT"
+    assert body["Qualite_Vitesse_vent"].iloc[2] == "VARIATION_BRUTALE"
+    # Internal columns and flag codes unchanged.
+    assert list(subset_manager.data.columns) == columns_before
+    assert subset_manager.data["FLAG_T"].iloc[0] == "ABSURD|CONTEXTUAL"
+    assert subset_manager.data["FLAG_T"].iloc[1] == "MISSING"
+    assert subset_manager.data["FLAG_FF"].iloc[2] == "JUMP"
+    pd.testing.assert_series_equal(subset_manager.data["FLAG_T"], flag_t_before)
+    pd.testing.assert_series_equal(subset_manager.data["FLAG_FF"], flag_ff_before)
 
 
 def test_delete_temporary_csvs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
