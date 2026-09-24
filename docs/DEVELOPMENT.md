@@ -53,6 +53,11 @@ MPLBACKEND=Agg QT_QPA_PLATFORM=offscreen pytest -q
 python -m compileall -q main.py main_gui.py src
 ```
 
+## Localisation française
+
+Voir [LOCALIZATION.md](LOCALIZATION.md) : codes internes stables vs libellés
+d’export CSV (PR-1 horaire ; agrégation journalière = PR-2).
+
 ## Smoke import GUI
 
 ```bash

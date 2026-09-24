@@ -243,7 +243,7 @@ All outputs are written to a directory named `out_{station_id}_{station_name}/`:
 
 | File | Description |
 |------|-------------|
-| `RAW_DATA_{id}_{name}_{start}-{end}.csv` | Processed hourly dataset with `#`-prefixed station metadata header and per-variable quality-flag columns (`FLAG_T`, `FLAG_FF`, …). |
+| `DONNEES_HORAIRES_{id}_{name}_{start}-{end}.csv` | Processed hourly dataset with `#`-prefixed French station metadata header and per-variable quality-flag columns (`Qualite_Temperature_air`, `Qualite_Vitesse_vent`, …). |
 | `quality_checks.pdf` | Multi-page quality-control report (cover + coherence page + one page per variable). |
 | `factsheet.pdf` | Climatological factsheet (cover + one page per variable group). |
 | `figures/*.png` | Individual figure exports (one per PDF page, 150 dpi). |

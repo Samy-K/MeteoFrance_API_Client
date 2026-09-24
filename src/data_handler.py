@@ -15,6 +15,11 @@ import logging
 import pandas as pd
 import os
 
+from src.localization import (
+    STATION_METADATA_LABELS_FR,
+    prepare_french_csv_export,
+)
+
 logger = logging.getLogger(__name__)
 
 class DatasetManager:
@@ -129,12 +134,18 @@ class DatasetManager:
     def save_subset_as_csv(self, station_name: str, start_year: int,
                            end_year: int, station_info: pd.DataFrame,
                            output_dir: str = "out") -> None:
-        """Write the dataset to a commented CSV file in *output_dir*.
+        """Write a French-localized hourly CSV in *output_dir*.
 
         Station metadata is prepended as ``#``-prefixed comment lines so
-        the file is self-describing.
+        the file is self-describing.  Column names and quality-flag *values*
+        are translated via ``src.localization`` on an export copy only —
+        ``self.data`` is never mutated.
 
-        Output path: ``{output_dir}/RAW_DATA_{station_name}_{start_year}-{end_year}.csv``
+        Output path:
+        ``{output_dir}/DONNEES_HORAIRES_{station_name}_{start_year}-{end_year}.csv``
+
+        Encoding is UTF-8.  The field separator remains the pandas default
+        comma (``,``); decimal points are unchanged.
 
         Args:
             station_name (str): Station identifier used in the file name
@@ -146,19 +157,24 @@ class DatasetManager:
             output_dir (str): Directory in which to write the output CSV.
                 Created if it does not exist.
         """
-        file_name = os.path.join(output_dir, "RAW_DATA_" + station_name + '_' + str(start_year) + '-' + str(end_year) + '.csv')
+        file_name = os.path.join(
+            output_dir,
+            "DONNEES_HORAIRES_"
+            + station_name
+            + "_"
+            + str(start_year)
+            + "-"
+            + str(end_year)
+            + ".csv",
+        )
 
-        _col_en = {
-            'ID': 'ID', 'Nom': 'Name', 'Altitude': 'Altitude',
-            'Latitude': 'Latitude', 'Longitude': 'Longitude',
-            'DateDebut': 'StartDate', 'DateFin': 'EndDate',
-        }
-        with open(file_name, 'w') as fichier:
+        with open(file_name, "w", encoding="utf-8") as fichier:
             for col in station_info.columns:
-                label = _col_en.get(col, col)
+                label = STATION_METADATA_LABELS_FR.get(col, col)
                 fichier.write(f"#{label:10} : {station_info.iloc[0][col]}\n")
 
-        self.data.to_csv(file_name, index=False, mode='a')
+        export_df = prepare_french_csv_export(self.data)
+        export_df.to_csv(file_name, index=False, mode="a", encoding="utf-8")
 
         logger.info("Subset saved as %s", file_name)
 
