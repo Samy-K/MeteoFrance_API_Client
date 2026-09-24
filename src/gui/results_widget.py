@@ -87,11 +87,11 @@ class ResultsWidget(QWidget):
         btn_box = QGroupBox("Reports")
         btn_lay = QHBoxLayout(btn_box)
 
-        self._btn_qc       = QPushButton("Open quality_checks.pdf")
+        self._btn_qc       = QPushButton("Open controle_qualite.pdf")
         self._btn_factsheet = QPushButton("Open factsheet.pdf")
         self._btn_folder    = QPushButton("Open output folder")
 
-        self._btn_qc.clicked.connect(lambda: self._open_pdf("quality_checks.pdf"))
+        self._btn_qc.clicked.connect(lambda: self._open_pdf("controle_qualite.pdf"))
         self._btn_factsheet.clicked.connect(lambda: self._open_pdf("factsheet.pdf"))
         self._btn_folder.clicked.connect(self._open_folder)
 
@@ -180,7 +180,7 @@ class ResultsWidget(QWidget):
 
         # Enable buttons only if the files exist
         self._btn_qc.setEnabled(
-            os.path.exists(os.path.join(output_dir, "quality_checks.pdf"))
+            os.path.exists(os.path.join(output_dir, "controle_qualite.pdf"))
         )
         self._btn_factsheet.setEnabled(
             os.path.exists(os.path.join(output_dir, "factsheet.pdf"))
