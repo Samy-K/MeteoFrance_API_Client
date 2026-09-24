@@ -2,9 +2,15 @@
 .claude/
 CLAUDE.md
 
+# Environnements Python locaux
+.venv/
+venv/
+env/
+
 # Dossiers de sortie et cache Python
 out*/
 __pycache__/
+.pytest_cache/
 
 # Données téléchargées
 command_*_RAW_DATA.csv

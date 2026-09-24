@@ -72,6 +72,11 @@ cd MF_API_CLIENT
 pip install -r requirements.txt
 ```
 
+### Development
+
+For the regression test suite, contributor setup on Ubuntu/dev1, and
+headless GUI smoke checks, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
 ---
 
 ## Configuration
