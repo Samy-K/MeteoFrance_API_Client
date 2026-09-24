@@ -221,6 +221,20 @@ def test_quality_flags_summary() -> None:
     assert daily.loc[0, "FLAG_T_CODES"] == "MISSING|ABSURD|CONTEXTUAL"
 
 
+def test_quality_flags_pd_na_is_not_counted() -> None:
+    flags = [pd.NA, "", "MISSING"] + [""] * 21
+    df = _hourly_frame(
+        "2026-01-01 00:00",
+        24,
+        T=[10.0] * 24,
+        FLAG_T=flags,
+    )
+    daily = aggregate_daily(df)
+    assert daily.loc[0, "FLAG_T_COUNT"] == 1
+    assert daily.loc[0, "FLAG_T_CODES"] == "MISSING"
+    assert "<NA>" not in daily.loc[0, "FLAG_T_CODES"]
+
+
 def test_quality_flags_absent_day() -> None:
     day1 = _hourly_frame(
         "2026-01-01 00:00", 24, T=[1.0] * 24, FLAG_T=[""] * 24

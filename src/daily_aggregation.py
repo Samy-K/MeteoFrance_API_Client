@@ -180,8 +180,13 @@ def _flag_day_summary(flag_series: pd.Series) -> tuple[int, str]:
     flagged_hours = 0
 
     for raw in flag_series:
-        if raw is None or (isinstance(raw, float) and np.isnan(raw)):
+        if raw is None:
             continue
+        try:
+            if pd.isna(raw):
+                continue
+        except (TypeError, ValueError):
+            pass
         text = str(raw).strip()
         if not text or text.lower() == "nan":
             continue
