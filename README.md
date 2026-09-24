@@ -266,6 +266,7 @@ All outputs are written to a directory named `out_{station_id}_{station_name}/`:
 | `mf_client.py` | Météo-France DPClim API client — token and OAuth2 auth, order placement, polling |
 | `isd_client.py` | NOAA ISD-Lite client — catalogue search, yearly `.gz` download and parsing |
 | `data_handler.py` | `DatasetManager` — subset, quality flags, CSV export |
+| `daily_aggregation.py` | Hourly-to-daily meteorological aggregation |
 | `data_quality_report.py` | Quality-control PDF generator |
 | `data_facts_report.py` | Climatological factsheet PDF generator |
 | `station_selector.py` | Station catalogue helpers shared by the CLI and GUI |
