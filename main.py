@@ -283,8 +283,16 @@ def main():
     all_checks = generate_quality_pdf(final_dataset, station_info, output_dir=output_dir)
     final_dataset.add_quality_flags(all_checks)
 
+    station_name = str(station_info.iloc[0]['ID']) + '_' + nom_normalise
     final_dataset.save_subset_as_csv(
-        station_name=str(station_info.iloc[0]['ID']) + '_' + nom_normalise,
+        station_name=station_name,
+        start_year=B_annee,
+        end_year=E_annee,
+        station_info=station_info,
+        output_dir=output_dir,
+    )
+    final_dataset.save_daily_as_csv(
+        station_name=station_name,
         start_year=B_annee,
         end_year=E_annee,
         station_info=station_info,

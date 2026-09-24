@@ -212,3 +212,212 @@ def test_delete_temporary_csvs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) 
     assert keep.is_file()
     # Missing files are silently skipped.
     DatasetManager.delete_temporary_csvs(["does-not-exist"])
+
+
+# ---------------------------------------------------------------------------
+# Daily CSV export (PR-3)
+# ---------------------------------------------------------------------------
+
+
+def _synthetic_48h(*, with_radiation: bool = True) -> DatasetManager:
+    """Build 48 continuous hourly observations (2 UTC days)."""
+    timestamps = pd.date_range("2026-01-01", periods=48, freq="h")
+    data: dict = {
+        "DATE": timestamps,
+        "T": [10.0] * 24 + [12.0] * 24,
+        "RR1": [1.0] * 24 + [float("nan")] * 24,
+        "FF": [5.0] * 48,
+        "DD": [350.0, 10.0] * 24,
+        "FLAG_T": [""] * 48,
+    }
+    data["FLAG_T"][0] = "MISSING"
+    data["FLAG_T"][1] = "ABSURD"
+    data["FLAG_T"][2] = "CONTEXTUAL"
+    if with_radiation:
+        data["GLO"] = [100.0] * 48
+        data["DIR"] = [50.0] * 48
+        data["DIF"] = [50.0] * 48
+        data["INFRAR"] = [300.0] * 48
+    return DatasetManager(pd.DataFrame(data))
+
+
+def test_save_daily_as_csv_creates_file_with_two_days(
+    station_info: pd.DataFrame, tmp_path: Path
+) -> None:
+    manager = _synthetic_48h()
+    manager.save_daily_as_csv(
+        station_name="99999001_STATION-TEST",
+        start_year=2026,
+        end_year=2026,
+        station_info=station_info,
+        output_dir=str(tmp_path),
+    )
+    out = tmp_path / "DONNEES_JOURNALIERES_99999001_STATION-TEST_2026-2026.csv"
+    assert out.is_file()
+    body = pd.read_csv(out, comment="#")
+    assert len(body) == 2
+
+
+def test_save_daily_as_csv_metadata_and_header(
+    station_info: pd.DataFrame, tmp_path: Path
+) -> None:
+    manager = _synthetic_48h()
+    manager.save_daily_as_csv(
+        station_name="99999001_STATION-TEST",
+        start_year=2026,
+        end_year=2026,
+        station_info=station_info,
+        output_dir=str(tmp_path),
+    )
+    out = tmp_path / "DONNEES_JOURNALIERES_99999001_STATION-TEST_2026-2026.csv"
+    text = out.read_text(encoding="utf-8")
+    lines = text.splitlines()
+    meta = [ln for ln in lines if ln.startswith("#")]
+    assert any("Identifiant" in ln for ln in meta)
+    assert any("Nom" in ln for ln in meta)
+    assert any("Granularite" in ln and "Journaliere" in ln for ln in meta)
+    assert any("Fuseau_horaire" in ln and "UTC" in ln for ln in meta)
+    assert any("Heures_attendues_par_jour" in ln for ln in meta)
+
+    header = next(ln for ln in lines if not ln.startswith("#"))
+    for expected in (
+        "Date",
+        "Heures_attendues",
+        "Heures_presentes",
+        "Completude_pct",
+        "Temperature_moyenne_C",
+        "Temperature_minimale_C",
+        "Temperature_maximale_C",
+        "Precipitations_cumul_mm",
+    ):
+        assert expected in header
+
+    body = pd.read_csv(out, comment="#")
+    assert list(body["Date"]) == ["2026-01-01", "2026-01-02"]
+
+
+def test_save_daily_as_csv_precipitation_nan_policy(
+    station_info: pd.DataFrame, tmp_path: Path
+) -> None:
+    manager = _synthetic_48h()
+    manager.save_daily_as_csv(
+        station_name="99999001_STATION-TEST",
+        start_year=2026,
+        end_year=2026,
+        station_info=station_info,
+        output_dir=str(tmp_path),
+    )
+    body = pd.read_csv(
+        tmp_path / "DONNEES_JOURNALIERES_99999001_STATION-TEST_2026-2026.csv",
+        comment="#",
+    )
+    assert body["Precipitations_cumul_mm"].iloc[0] == pytest.approx(24.0)
+    assert pd.isna(body["Precipitations_cumul_mm"].iloc[1])
+
+
+def test_save_daily_as_csv_circular_wind_direction(
+    station_info: pd.DataFrame, tmp_path: Path
+) -> None:
+    manager = _synthetic_48h()
+    manager.save_daily_as_csv(
+        station_name="99999001_STATION-TEST",
+        start_year=2026,
+        end_year=2026,
+        station_info=station_info,
+        output_dir=str(tmp_path),
+    )
+    body = pd.read_csv(
+        tmp_path / "DONNEES_JOURNALIERES_99999001_STATION-TEST_2026-2026.csv",
+        comment="#",
+    )
+    # Day 1: alternating 350° / 10° → circular mean ≈ 0°
+    assert body["Direction_vent_moyenne_deg"].iloc[0] == pytest.approx(0.0, abs=1e-6)
+
+
+def test_save_daily_as_csv_does_not_mutate_hourly(
+    station_info: pd.DataFrame, tmp_path: Path
+) -> None:
+    manager = _synthetic_48h()
+    before_hourly = manager.data.copy(deep=True)
+    manager.save_daily_as_csv(
+        station_name="99999001_STATION-TEST",
+        start_year=2026,
+        end_year=2026,
+        station_info=station_info,
+        output_dir=str(tmp_path),
+    )
+    pd.testing.assert_frame_equal(manager.data, before_hourly)
+
+
+def test_save_daily_as_csv_noaa_without_radiation(
+    station_info: pd.DataFrame, tmp_path: Path
+) -> None:
+    manager = _synthetic_48h(with_radiation=False)
+    manager.save_daily_as_csv(
+        station_name="99999001_STATION-TEST",
+        start_year=2026,
+        end_year=2026,
+        station_info=station_info,
+        output_dir=str(tmp_path),
+    )
+    out = tmp_path / "DONNEES_JOURNALIERES_99999001_STATION-TEST_2026-2026.csv"
+    header = next(
+        ln for ln in out.read_text(encoding="utf-8").splitlines() if not ln.startswith("#")
+    )
+    assert "Rayonnement_global" not in header
+    assert "Rayonnement_direct" not in header
+    assert "Rayonnement_diffus" not in header
+    assert "Rayonnement_infrarouge" not in header
+    body = pd.read_csv(out, comment="#")
+    assert len(body) == 2
+    assert "Temperature_moyenne_C" in body.columns
+    assert "Precipitations_cumul_mm" in body.columns
+
+
+def test_generate_reports_calls_daily_csv_in_order(
+    station_info: pd.DataFrame,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Confirm pipeline order without network or Qt thread."""
+    from src.gui.download_worker import DownloadWorker
+
+    manager = _synthetic_48h()
+    calls: list[str] = []
+
+    def fake_quality(dataset, station_info_arg, output_dir=None):
+        calls.append("quality")
+        n = len(dataset.data)
+        return {"T": {"flags": pd.Series([""] * n)}}
+
+    def fake_flags(self, all_checks):
+        calls.append("flags")
+
+    def fake_hourly(self, *args, **kwargs):
+        calls.append("hourly_csv")
+
+    def fake_daily(self, *args, **kwargs):
+        calls.append("daily_csv")
+
+    def fake_factsheet(dataset, station_info_arg, output_dir=None):
+        calls.append("factsheet")
+
+    monkeypatch.setattr(
+        "src.gui.download_worker.generate_quality_pdf", fake_quality
+    )
+    monkeypatch.setattr(DatasetManager, "add_quality_flags", fake_flags)
+    monkeypatch.setattr(DatasetManager, "save_subset_as_csv", fake_hourly)
+    monkeypatch.setattr(DatasetManager, "save_daily_as_csv", fake_daily)
+    monkeypatch.setattr(
+        "src.gui.download_worker.generate_factsheet_pdf", fake_factsheet
+    )
+
+    worker = DownloadWorker(
+        source="mf",
+        station="99999001",
+        station_info=station_info,
+        start_year=2026,
+        end_year=2026,
+    )
+    worker._generate_reports(manager, str(tmp_path))
+    assert calls == ["quality", "flags", "hourly_csv", "daily_csv", "factsheet"]

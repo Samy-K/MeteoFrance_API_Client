@@ -7,8 +7,22 @@ Module: [`src/daily_aggregation.py`](../src/daily_aggregation.py)
 
 Public entry point: `aggregate_daily(hourly: pd.DataFrame) -> pd.DataFrame`
 
-This layer does **not** write CSV files, translate columns to French, or
-change the GUI/CLI export path.  Those steps belong to later PRs.
+This layer does **not** write CSV files or translate columns to French.
+The French daily restitution (`DONNEES_JOURNALIERES_*`) is produced by
+PR-3 via `DatasetManager.save_daily_as_csv()`, which calls
+`aggregate_daily` then `prepare_french_daily_csv_export`.
+
+```text
+hourly canonical DataFrame
+        ↓
+aggregate_daily()          ← this module (PR-2)
+        ↓
+daily canonical DataFrame
+        ↓
+prepare_french_daily_csv_export()   ← localization (PR-3)
+        ↓
+DONNEES_JOURNALIERES_*.csv
+```
 
 ---
 
@@ -176,8 +190,9 @@ Canonical code order:
 MISSING | ABSURD | JUMP | PLATEAU | CONTEXTUAL
 ```
 
-Unknown codes follow alphabetically.  Internal English codes are kept;
-French translation of daily flag summaries belongs to a later PR.
+Unknown codes follow alphabetically.  Internal English codes are kept
+in the canonical daily DataFrame; French translation of daily flag
+summaries happens only at CSV export (PR-3).
 
 A clean or fully missing day yields `COUNT = 0` and `CODES = ""`.
 

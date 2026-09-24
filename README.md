@@ -243,7 +243,8 @@ All outputs are written to a directory named `out_{station_id}_{station_name}/`:
 
 | File | Description |
 |------|-------------|
-| `DONNEES_HORAIRES_{id}_{name}_{start}-{end}.csv` | Processed hourly dataset with `#`-prefixed French station metadata header and per-variable quality-flag columns (`Qualite_Temperature_air`, `Qualite_Vitesse_vent`, …). |
+| `DONNEES_JOURNALIERES_{id}_{name}_{start}-{end}.csv` | Primary user-facing daily meteorological dataset (French column names, UTC calendar days, `#`-prefixed station and granularity metadata). |
+| `DONNEES_HORAIRES_{id}_{name}_{start}-{end}.csv` | Detailed hourly dataset retained for quality control and traceability, with `#`-prefixed French station metadata and per-variable quality-flag columns (`Qualite_Temperature_air`, `Qualite_Vitesse_vent`, …). |
 | `quality_checks.pdf` | Multi-page quality-control report (cover + coherence page + one page per variable). |
 | `factsheet.pdf` | Climatological factsheet (cover + one page per variable group). |
 | `figures/*.png` | Individual figure exports (one per PDF page, 150 dpi). |
@@ -265,8 +266,9 @@ All outputs are written to a directory named `out_{station_id}_{station_name}/`:
 |------|-------------|
 | `mf_client.py` | Météo-France DPClim API client — token and OAuth2 auth, order placement, polling |
 | `isd_client.py` | NOAA ISD-Lite client — catalogue search, yearly `.gz` download and parsing |
-| `data_handler.py` | `DatasetManager` — subset, quality flags, CSV export |
-| `daily_aggregation.py` | Hourly-to-daily meteorological aggregation |
+| `data_handler.py` | `DatasetManager` — subset, quality flags, hourly + daily CSV export |
+| `daily_aggregation.py` | Hourly-to-daily meteorological aggregation (canonical engine) |
+| `localization.py` | French restitution labels for hourly and daily CSV export |
 | `data_quality_report.py` | Quality-control PDF generator |
 | `data_facts_report.py` | Climatological factsheet PDF generator |
 | `station_selector.py` | Station catalogue helpers shared by the CLI and GUI |

@@ -15,9 +15,11 @@ import logging
 import pandas as pd
 import os
 
+from src.daily_aggregation import aggregate_daily
 from src.localization import (
     STATION_METADATA_LABELS_FR,
     prepare_french_csv_export,
+    prepare_french_daily_csv_export,
 )
 
 logger = logging.getLogger(__name__)
@@ -178,6 +180,63 @@ class DatasetManager:
 
         logger.info("Subset saved as %s", file_name)
 
+    def save_daily_as_csv(
+        self,
+        station_name: str,
+        start_year: int,
+        end_year: int,
+        station_info: pd.DataFrame,
+        output_dir: str = "out",
+    ) -> None:
+        """Aggregate hourly data and write a French daily CSV in *output_dir*.
+
+        Pipeline (export projection only — ``self.data`` is never mutated)::
+
+            self.data (hourly)
+                → aggregate_daily(self.data)
+                → prepare_french_daily_csv_export(...)
+                → DONNEES_JOURNALIERES_*.csv
+
+        Station metadata reuses ``STATION_METADATA_LABELS_FR``.  Daily-specific
+        comment lines document granularity, timezone (UTC), and the 24-hour
+        expectation.  Encoding is UTF-8; field separator remains comma.
+
+        Output path:
+        ``{output_dir}/DONNEES_JOURNALIERES_{station_name}_{start}-{end}.csv``
+
+        Args:
+            station_name: Station identifier used in the file name
+                (e.g. ``'84064001_LES-ILES'``).
+            start_year: First year of the requested period.
+            end_year: Last year of the requested period.
+            station_info: One-row DataFrame with station metadata columns.
+            output_dir: Directory in which to write the output CSV.
+        """
+        file_name = os.path.join(
+            output_dir,
+            "DONNEES_JOURNALIERES_"
+            + station_name
+            + "_"
+            + str(start_year)
+            + "-"
+            + str(end_year)
+            + ".csv",
+        )
+
+        with open(file_name, "w", encoding="utf-8") as fichier:
+            for col in station_info.columns:
+                label = STATION_METADATA_LABELS_FR.get(col, col)
+                fichier.write(f"#{label:10} : {station_info.iloc[0][col]}\n")
+            fichier.write("#Granularite : Journaliere\n")
+            fichier.write("#Fuseau_horaire : UTC\n")
+            fichier.write("#Heures_attendues_par_jour : 24\n")
+
+        daily = aggregate_daily(self.data)
+        export_df = prepare_french_daily_csv_export(daily)
+        export_df.to_csv(file_name, index=False, mode="a", encoding="utf-8")
+
+        logger.info("Daily dataset saved as %s", file_name)
+
     def add_quality_flags(self, all_checks: dict) -> None:
         """Attach per-variable quality-flag columns to the internal DataFrame.
 
@@ -187,7 +246,8 @@ class DatasetManager:
         (e.g. ``'MISSING'`` or ``'ABSURD|CONTEXTUAL'``).
 
         Must be called **after** ``generate_quality_pdf()`` and **before**
-        ``save_subset_as_csv()`` so that flags are included in the output CSV.
+        ``save_subset_as_csv()`` / ``save_daily_as_csv()`` so that hourly
+        flags are present in both CSV exports (and feed daily flag summaries).
 
         Args:
             all_checks (dict): Mapping ``{var: check_dict}`` as returned by

@@ -110,7 +110,7 @@ class DownloadWorker(QThread):
         dataset: DatasetManager,
         output_dir: str,
     ) -> None:
-        """Run QC report → flag → save CSV → factsheet.
+        """Run QC report → flags → hourly CSV → daily CSV → factsheet.
 
         Args:
             dataset (DatasetManager): Processed hourly dataset.
@@ -121,6 +121,13 @@ class DownloadWorker(QThread):
         all_checks = generate_quality_pdf(dataset, self.station_info, output_dir=output_dir)
         dataset.add_quality_flags(all_checks)
         dataset.save_subset_as_csv(
+            station_name=station_name,
+            start_year=self.start_year,
+            end_year=self.end_year,
+            station_info=self.station_info,
+            output_dir=output_dir,
+        )
+        dataset.save_daily_as_csv(
             station_name=station_name,
             start_year=self.start_year,
             end_year=self.end_year,
