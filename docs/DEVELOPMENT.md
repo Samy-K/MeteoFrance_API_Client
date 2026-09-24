@@ -1,0 +1,65 @@
+# Development
+
+## Baseline
+
+```text
+Upstream :
+Samy-K/MeteoFrance_API_Client
+
+Baseline fork :
+4101aafd72f35c061ce32e86809fe595c420e64c
+```
+
+## Environnement recommandé
+
+```text
+Python >= 3.12
+```
+
+## Installation
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+
+python -m pip install --upgrade pip
+pip install -r requirements-dev.txt
+```
+
+## Ubuntu / dev1 — GUI headless
+
+Sur un VPS sans affichage, le chargement de PyQt6 / QtWebEngine nécessite notamment :
+
+```bash
+sudo apt install -y libegl1 libxtst6
+```
+
+Ces bibliothèques système permettent d'importer les modules GUI en mode offscreen ;
+elles ne lancent pas d'interface interactive.
+
+## Tests
+
+La suite automatisée n'a besoin d'aucun accès API, d'aucun token Météo-France,
+d'aucun fichier `API_config.txt`, et d'aucun téléchargement NOAA.
+Les fixtures utilisent uniquement des données météorologiques synthétiques.
+
+```bash
+MPLBACKEND=Agg QT_QPA_PLATFORM=offscreen pytest -q
+```
+
+## Compilation
+
+```bash
+python -m compileall -q main.py main_gui.py src
+```
+
+## Smoke import GUI
+
+```bash
+QT_QPA_PLATFORM=offscreen python - <<'PY'
+from PyQt6.QtWidgets import QApplication
+from PyQt6.QtWebEngineWidgets import QWebEngineView
+from src.gui.results_widget import ResultsWidget
+print("Imports GUI/PyQt6: OK")
+PY
+```
