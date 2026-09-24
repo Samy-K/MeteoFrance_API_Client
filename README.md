@@ -11,7 +11,7 @@ meteorological data from two complementary sources:
 For each selected station the tool produces:
 
 1. A commented CSV file with the processed hourly dataset.
-2. A multi-page quality-control PDF (`quality_checks.pdf`).
+2. A multi-page quality-control PDF (`controle_qualite.pdf`).
 3. A climatological factsheet PDF (`factsheet.pdf`).
 
 Two interfaces are available: a **graphical interface** (PyQt6) and a
@@ -245,7 +245,7 @@ All outputs are written to a directory named `out_{station_id}_{station_name}/`:
 |------|-------------|
 | `DONNEES_JOURNALIERES_{id}_{name}_{start}-{end}.csv` | Primary user-facing daily meteorological dataset (French column names, UTC calendar days, `#`-prefixed station and granularity metadata). |
 | `DONNEES_HORAIRES_{id}_{name}_{start}-{end}.csv` | Detailed hourly dataset retained for quality control and traceability, with `#`-prefixed French station metadata and per-variable quality-flag columns (`Qualite_Temperature_air`, `Qualite_Vitesse_vent`, …). |
-| `quality_checks.pdf` | Multi-page quality-control report (cover + coherence page + one page per variable). |
+| `controle_qualite.pdf` | Multi-page quality-control report in French (cover + coherence page + one page per variable). |
 | `factsheet.pdf` | Climatological factsheet (cover + one page per variable group). |
 | `figures/*.png` | Individual figure exports (one per PDF page, 150 dpi). |
 

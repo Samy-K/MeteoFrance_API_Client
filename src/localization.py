@@ -10,6 +10,7 @@ PR scope
 * PR-1 — hourly French CSV (``DONNEES_HORAIRES_*``)
 * PR-2 — canonical daily aggregation engine (no localization)
 * PR-3 — daily French CSV (``DONNEES_JOURNALIERES_*``)
+* PR-4 — French quality-control PDF (``controle_qualite.pdf``)
 """
 
 from __future__ import annotations

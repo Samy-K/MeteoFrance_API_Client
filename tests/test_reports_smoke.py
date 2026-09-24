@@ -20,7 +20,8 @@ def test_generate_quality_pdf_smoke(
     all_checks = generate_quality_pdf(
         subset_manager, station_info, output_dir=str(tmp_path)
     )
-    assert (tmp_path / "quality_checks.pdf").is_file()
+    assert (tmp_path / "controle_qualite.pdf").is_file()
+    assert not (tmp_path / "quality_checks.pdf").exists()
     assert isinstance(all_checks, dict)
     assert "T" in all_checks
     assert "flags" in all_checks["T"]

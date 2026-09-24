@@ -1,7 +1,7 @@
 """
 Quality control report generator for hourly meteorological data.
 
-Produces ``quality_checks.pdf`` in the specified output directory.
+Produces ``controle_qualite.pdf`` in the specified output directory.
 Full-page sheets are saved as PNG in ``output_dir/sheets/``.
 Individual subplot figures are saved as PNG in ``output_dir/figs/``.
 
@@ -25,6 +25,10 @@ Global checks (cover page)
 - Temporal continuity (gaps in the time index)
 - Duplicate timestamps
 
+Internal quality codes (MISSING, ABSURD, JUMP, PLATEAU, CONTEXTUAL) remain
+English in ``all_checks`` / DatasetManager / CSV.  Only the PDF restitution
+uses French labels from ``src.localization``.
+
 Author:  Samy KRAIEM
 Created: 2024
 Updated: 2026
@@ -42,7 +46,12 @@ import numpy as np
 import pandas as pd
 from matplotlib.backends.backend_pdf import PdfPages
 
-from src.utils import style_table as _style_table, solar_elevation_vec, label_slug, save_ax
+from src.localization import (
+    QUALITY_FLAG_LABELS_FR,
+    STATION_METADATA_LABELS_FR,
+    VARIABLE_LABELS_FR,
+)
+from src.utils import style_table as _style_table, solar_elevation_vec, save_ax
 
 logger = logging.getLogger(__name__)
 
@@ -58,19 +67,19 @@ class VarConfig:
     plateau_h:  Optional[int]   = 24     # consecutive equal values (hours); None = skip
 
 VARIABLES: dict = {
-    'T':      VarConfig('2 m Air Temperature',      '°C',     -60,   60,  delta_max=8,  plateau_h=24),
-    'TD':     VarConfig('Dew Point Temperature',    '°C',     -80,   50,  delta_max=10,  plateau_h=24),
-    'U':      VarConfig('Relative Humidity',        '%',        0,  100,  delta_max=None, plateau_h=24),
-    'UABS':   VarConfig('Absolute Humidity',        'g/m³',     0,   50,  delta_max=None, plateau_h=None),
-    'PSTAT':  VarConfig('Station Pressure',         'hPa',    870, 1084,  delta_max=5,   plateau_h=24),
-    'GLO':    VarConfig('Global Radiation',         'W/m²',   -10, 1400,  delta_max=None, plateau_h=None),
-    'DIR':    VarConfig('Direct Radiation',         'W/m²',   -10, 1400,  delta_max=None, plateau_h=None),
-    'DIF':    VarConfig('Diffuse Radiation',        'W/m²',   -10,  800,  delta_max=None, plateau_h=None),
-    'INFRAR': VarConfig('Infrared Radiation',       'W/m²',   150,  700,  delta_max=None, plateau_h=None),
-    'N':      VarConfig('Cloud Cover',              'octas',    0,    8,  delta_max=None, plateau_h=None),
-    'DD':     VarConfig('Wind Direction',           '°',        0,  360,  delta_max=None, plateau_h=None),
-    'FF':     VarConfig('Wind Speed',               'm/s',      0,   75,  delta_max=20,  plateau_h=12),
-    'RR1':    VarConfig('Hourly Precipitation',     'mm',       0,  200,  delta_max=None, plateau_h=None),
+    'T':      VarConfig(VARIABLE_LABELS_FR['T'],      '°C',     -60,   60,  delta_max=8,  plateau_h=24),
+    'TD':     VarConfig(VARIABLE_LABELS_FR['TD'],     '°C',     -80,   50,  delta_max=10,  plateau_h=24),
+    'U':      VarConfig(VARIABLE_LABELS_FR['U'],      '%',        0,  100,  delta_max=None, plateau_h=24),
+    'UABS':   VarConfig(VARIABLE_LABELS_FR['UABS'],   'g/m³',     0,   50,  delta_max=None, plateau_h=None),
+    'PSTAT':  VarConfig(VARIABLE_LABELS_FR['PSTAT'],  'hPa',    870, 1084,  delta_max=5,   plateau_h=24),
+    'GLO':    VarConfig(VARIABLE_LABELS_FR['GLO'],    'W/m²',   -10, 1400,  delta_max=None, plateau_h=None),
+    'DIR':    VarConfig(VARIABLE_LABELS_FR['DIR'],    'W/m²',   -10, 1400,  delta_max=None, plateau_h=None),
+    'DIF':    VarConfig(VARIABLE_LABELS_FR['DIF'],    'W/m²',   -10,  800,  delta_max=None, plateau_h=None),
+    'INFRAR': VarConfig(VARIABLE_LABELS_FR['INFRAR'], 'W/m²',   150,  700,  delta_max=None, plateau_h=None),
+    'N':      VarConfig(VARIABLE_LABELS_FR['N'],      'octas',    0,    8,  delta_max=None, plateau_h=None),
+    'DD':     VarConfig(VARIABLE_LABELS_FR['DD'],     '°',        0,  360,  delta_max=None, plateau_h=None),
+    'FF':     VarConfig(VARIABLE_LABELS_FR['FF'],     'm/s',      0,   75,  delta_max=20,  plateau_h=12),
+    'RR1':    VarConfig(VARIABLE_LABELS_FR['RR1'],    'mm',       0,  200,  delta_max=None, plateau_h=None),
 }
 
 _FLAG_COLORS = {
@@ -89,6 +98,10 @@ _FLAG_BG = {
     'TOTAL':      '#fff3b0',
 }
 
+# French display labels for quality flags (PDF only — internal codes stay English)
+_FLAG_LABEL_FR = QUALITY_FLAG_LABELS_FR
+_FLAG_TOTAL_LABEL_FR = 'Total signalé'
+
 # ── Cross-variable coherence checks ───────────────────────────────────────
 
 def _check_coherence(df: pd.DataFrame, dates: pd.Series,
@@ -106,7 +119,10 @@ def _check_coherence(df: pd.DataFrame, dates: pd.Series,
         results['TD_gt_T'] = {
             'n':           int(mask.sum()),
             'mask':        mask,
-            'description': 'Dew point (TD) > Air temperature (T) — thermodynamically impossible',
+            'description': (
+                "Point de rosée (TD) > température de l'air (T) — "
+                "incohérence thermodynamique"
+            ),
             'variables':   'TD, T',
         }
 
@@ -117,7 +133,9 @@ def _check_coherence(df: pd.DataFrame, dates: pd.Series,
         results['GLO_gt_DIR_DIF'] = {
             'n':           int(mask.sum()),
             'mask':        mask,
-            'description': 'Global radiation (GLO) > Direct (DIR) + Diffuse (DIF) + 20 W/m²',
+            'description': (
+                'Rayonnement global (GLO) > direct (DIR) + diffus (DIF) + 20 W/m²'
+            ),
             'variables':   'GLO, DIR, DIF',
         }
 
@@ -128,7 +146,10 @@ def _check_coherence(df: pd.DataFrame, dates: pd.Series,
         results['RR1_U0'] = {
             'n':           int(mask.sum()),
             'mask':        mask,
-            'description': 'Precipitation (RR1 > 0 mm) with zero relative humidity (U = 0 %)',
+            'description': (
+                'Précipitations (RR1 > 0 mm) avec une humidité relative nulle '
+                '(U = 0 %)'
+            ),
             'variables':   'RR1, U',
         }
 
@@ -144,7 +165,10 @@ def _check_coherence(df: pd.DataFrame, dates: pd.Series,
                 results['GLO_night'] = {
                     'n':           int(mask.sum()),
                     'mask':        mask,
-                    'description': 'Global radiation (GLO > 5 W/m²) during astronomical night',
+                    'description': (
+                        'Rayonnement global (GLO > 5 W/m²) pendant la nuit '
+                        'astronomique'
+                    ),
                     'variables':   'GLO',
                 }
         except Exception:
@@ -160,13 +184,13 @@ def _coherence_page(pdf: PdfPages, coherence_results: dict,
     """Dedicated page for cross-variable coherence check results."""
     fig = plt.figure(figsize=(8.27, 11.69))
     fig.patch.set_facecolor('white')
-    fig.text(0.5, 0.984, 'Cross-Variable Coherence Checks',
+    fig.text(0.5, 0.984, 'Contrôles de cohérence entre variables',
              ha='center', fontsize=14, fontweight='bold')
-    fig.text(0.5, 0.963, 'Physical consistency checks between pairs of variables',
+    fig.text(0.5, 0.963, 'Contrôles de cohérence physique entre variables',
              ha='center', fontsize=10, color='#555555')
 
     # ── Summary table ────────────────────────────────────────────────────────
-    fig.text(0.06, 0.942, 'Summary', fontsize=10, fontweight='bold', color='#2c3e50')
+    fig.text(0.06, 0.942, 'Synthèse', fontsize=10, fontweight='bold', color='#2c3e50')
     ax_tbl = fig.add_axes([0.06, 0.845, 0.88, 0.090])
     ax_tbl.axis('off')
     rows = []
@@ -176,7 +200,7 @@ def _coherence_page(pdf: PdfPages, coherence_results: dict,
                      f"{chk['n']:,}", f"{pct:.3f} %"])
     tbl = ax_tbl.table(
         cellText=rows,
-        colLabels=['Variables', 'Check', 'Incidents', '% of record'],
+        colLabels=['Variables', 'Contrôle', 'Incidents', '% des observations'],
         bbox=[0, 0, 1, 1], cellLoc='left',
         colWidths=[0.10, 0.62, 0.12, 0.16],
     )
@@ -195,9 +219,12 @@ def _coherence_page(pdf: PdfPages, coherence_results: dict,
     active = [(k, v) for k, v in coherence_results.items() if v['n'] > 0]
 
     if not active:
-        fig.text(0.5, 0.45, 'No coherence issues detected.',
+        fig.text(0.5, 0.45, 'Aucune incohérence détectée.',
                  ha='center', fontsize=14, color='#27ae60', fontweight='bold')
         pdf.savefig(fig, bbox_inches='tight')
+        if sheets_dir:
+            fig.savefig(os.path.join(sheets_dir, 'controle_qualite_coherence.png'),
+                        bbox_inches='tight', dpi=150)
         plt.close(fig)
         return
 
@@ -213,14 +240,14 @@ def _coherence_page(pdf: PdfPages, coherence_results: dict,
                color='#e74c3c', edgecolor='white', linewidth=0.5, alpha=0.85)
         ax.set_title(chk['description'], fontsize=8, fontweight='bold',
                      loc='left', pad=3)
-        ax.set_ylabel('Incidents / year', fontsize=7)
+        ax.set_ylabel('Incidents / an', fontsize=7)
         ax.tick_params(labelsize=7)
         ax.grid(axis='y', alpha=0.25)
         ax.set_axisbelow(True)
 
     pdf.savefig(fig, bbox_inches='tight')
     if sheets_dir:
-        fig.savefig(os.path.join(sheets_dir, 'qc_coherence.png'),
+        fig.savefig(os.path.join(sheets_dir, 'controle_qualite_coherence.png'),
                     bbox_inches='tight', dpi=150)
     if figs_dir and active:
         for ax_bar, (key, _) in zip(
@@ -228,7 +255,8 @@ def _coherence_page(pdf: PdfPages, coherence_results: dict,
             active,
         ):
             save_ax(fig, ax_bar,
-                    os.path.join(figs_dir, f'qc_coherence_{key}.png'), dpi=300)
+                    os.path.join(figs_dir, f'controle_qualite_coherence_{key}.png'),
+                    dpi=300)
     plt.close(fig)
 
 
@@ -294,7 +322,7 @@ def _check_variable(series: pd.Series, dates: pd.Series, cfg: VarConfig) -> dict
     except Exception:
         mask_ctx = pd.Series(False, index=series.index)
 
-    # Combine flags
+    # Combine flags — English internal codes only
     flag_col = pd.Series('', index=series.index, dtype=object)
     for mask, code in [
         (mask_missing, 'MISSING'),
@@ -343,13 +371,13 @@ def _cover_page(pdf: PdfPages, df: pd.DataFrame, station_info: pd.DataFrame,
         n_gaps (int): Number of irregular time steps detected.
         n_dup (int): Number of duplicate timestamps detected.
         sheets_dir (str, optional): If provided, the full A4 page is saved as
-            ``{sheets_dir}/qc_cover.png`` at 150 dpi.
+            ``{sheets_dir}/controle_qualite_couverture.png`` at 150 dpi.
     """
     fig = plt.figure(figsize=(8.27, 11.69))
     fig.patch.set_facecolor('white')
 
     # ── Header ────────────────────────────────────────────────────────────
-    fig.text(0.5, 0.975, "Quality Control Report",
+    fig.text(0.5, 0.975, "Rapport de contrôle qualité",
              ha='center', fontsize=18, fontweight='bold')
     station_label = (f"{station_info.iloc[0].get('ID', '')}  –  "
                      f"{station_info.iloc[0].get('Nom', '')}")
@@ -357,55 +385,66 @@ def _cover_page(pdf: PdfPages, df: pd.DataFrame, station_info: pd.DataFrame,
     period = (f"{df['DATE'].min().strftime('%d/%m/%Y')} "
               f"→  {df['DATE'].max().strftime('%d/%m/%Y')}")
     fig.text(0.5, 0.930, period, ha='center', fontsize=11, color='#555555')
-    fig.text(0.5, 0.912, f"Generated on {datetime.now().strftime('%d/%m/%Y at %H:%M')}",
+    fig.text(0.5, 0.912,
+             f"Généré le {datetime.now().strftime('%d/%m/%Y à %H:%M')}",
              ha='center', fontsize=9, color='#777777')
 
     # ── Station info ──────────────────────────────────────────────────────
-    fig.text(0.06, 0.893, 'Station Information',
+    fig.text(0.06, 0.893, 'Informations sur la station',
              fontsize=10, fontweight='bold', color='#2c3e50')
     ax_info = fig.add_axes([0.06, 0.768, 0.88, 0.118])
     ax_info.axis('off')
     info_keys = ['ID', 'Nom', 'Altitude', 'Latitude', 'Longitude', 'DateDebut', 'DateFin']
-    info_rows = [[k, str(station_info.iloc[0].get(k, '–'))]
-                 for k in info_keys if k in station_info.columns]
-    tbl = ax_info.table(cellText=info_rows, colLabels=['Parameter', 'Value'],
+    info_rows = [
+        [STATION_METADATA_LABELS_FR.get(k, k), str(station_info.iloc[0].get(k, '–'))]
+        for k in info_keys if k in station_info.columns
+    ]
+    tbl = ax_info.table(cellText=info_rows, colLabels=['Paramètre', 'Valeur'],
                         bbox=[0, 0, 1, 1], cellLoc='left')
     _style_table(tbl)
 
     # ── Global dataset info ───────────────────────────────────────────────
-    fig.text(0.06, 0.750, 'Time Series',
+    fig.text(0.06, 0.750, 'Série temporelle',
              fontsize=10, fontweight='bold', color='#2c3e50')
     ax_glob = fig.add_axes([0.06, 0.662, 0.88, 0.080])
     ax_glob.axis('off')
     dt_mode = df['DATE'].diff().dropna().mode()
     dt_str  = str(dt_mode.iloc[0]) if len(dt_mode) else '–'
     glob_rows = [
-        ['Detected time step',              dt_str],
-        ['Number of time steps',            f"{len(df):,}"],
-        ['Temporal gaps (irregular steps)', str(n_gaps)],
-        ['Duplicate timestamps',            str(n_dup)],
+        ['Pas de temps détecté',   dt_str],
+        ['Nombre de pas de temps', f"{len(df):,}"],
+        ['Lacunes temporelles',    str(n_gaps)],
+        ['Horodatages dupliqués',  str(n_dup)],
     ]
-    tbl2 = ax_glob.table(cellText=glob_rows, colLabels=['Indicator', 'Value'],
+    tbl2 = ax_glob.table(cellText=glob_rows, colLabels=['Indicateur', 'Valeur'],
                          bbox=[0, 0, 1, 1], cellLoc='left')
     _style_table(tbl2)
 
     # ── Quality flag descriptions ─────────────────────────────────────────
-    fig.text(0.06, 0.644, 'Quality Flags',
+    fig.text(0.06, 0.644, 'Indicateurs de qualité',
              fontsize=10, fontweight='bold', color='#2c3e50')
     ax_flags = fig.add_axes([0.06, 0.548, 0.88, 0.088])
     ax_flags.axis('off')
-    flag_rows = [
-        ['MISSING',    'Timestamp present but no measurement recorded.'],
-        ['ABSURD',     'Value outside physical bounds (variable-specific thresholds — see documentation*).'],
-        ['JUMP',       'Hourly change exceeds the maximum allowed delta (variable-specific — see documentation*).'],
-        ['PLATEAU',    'Too many consecutive identical values (variable-specific minimum run length — see documentation*).'],
-        ['CONTEXTUAL', 'Statistical outlier vs. typical (month, hour) distribution  [Q1 − 3×IQR,  Q3 + 3×IQR].'],
+    # Display rows use French labels; English codes drive background colours.
+    flag_defs = [
+        ('MISSING',
+         'Horodatage présent mais aucune mesure enregistrée.'),
+        ('ABSURD',
+         'Valeur située en dehors des bornes physiques définies pour la variable.'),
+        ('JUMP',
+         'Variation horaire supérieure au seuil maximal défini pour la variable.'),
+        ('PLATEAU',
+         'Nombre trop élevé de valeurs identiques consécutives.'),
+        ('CONTEXTUAL',
+         "Valeur statistiquement atypique par rapport à la distribution habituelle "
+         "pour le mois et l'heure considérés [Q1 − 3×IQR ; Q3 + 3×IQR]."),
     ]
-    tbl_flags = ax_flags.table(cellText=flag_rows, colLabels=['Flag', 'Description'],
+    flag_rows = [[_FLAG_LABEL_FR[code], desc] for code, desc in flag_defs]
+    tbl_flags = ax_flags.table(cellText=flag_rows, colLabels=['Anomalie', 'Description'],
                                bbox=[0, 0, 1, 1], cellLoc='left',
-                               colWidths=[0.13, 0.87])
+                               colWidths=[0.22, 0.78])
     tbl_flags.auto_set_font_size(False)
-    tbl_flags.set_fontsize(7.5)
+    tbl_flags.set_fontsize(7.0)
     tbl_flags.scale(1, 1.30)
     for (r, c), cell in tbl_flags.get_celld().items():
         cell.set_edgecolor('white')
@@ -413,20 +452,21 @@ def _cover_page(pdf: PdfPages, df: pd.DataFrame, station_info: pd.DataFrame,
             cell.set_facecolor('#2c3e50')
             cell.set_text_props(color='white', fontweight='bold')
         else:
-            flag_code = flag_rows[r - 1][0] if r <= len(flag_rows) else ''
+            flag_code = flag_defs[r - 1][0] if r <= len(flag_defs) else ''
             cell.set_facecolor(_FLAG_BG.get(flag_code, '#ffffff'))
     fig.text(0.06, 0.540,
-             '* Per-variable threshold documentation — coming soon.',
+             '* Les seuils de contrôle sont définis par variable dans le moteur '
+             'de contrôle qualité.',
              fontsize=7, color='#888888', style='italic')
 
     # ── Summary table (all variables) ─────────────────────────────────────
-    fig.text(0.06, 0.526, 'Quality Summary by Variable',
+    fig.text(0.06, 0.526, 'Synthèse qualité par variable',
              fontsize=10, fontweight='bold', color='#2c3e50')
     ax_sum = fig.add_axes([0.06, 0.035, 0.88, 0.483])
     ax_sum.axis('off')
-    col_labels = ['Variable', 'Unit', 'N', 'Missing', 'Absurd',
-                  'Jumps', 'Plateaus', 'Contextual', 'Flagged']
-    col_widths = [0.24, 0.07, 0.08, 0.155, 0.07, 0.07, 0.08, 0.095, 0.08]
+    col_labels = ['Variable', 'Unité', 'N', 'Manquants', 'Hors bornes',
+                  'Var. brutales', 'Plateaux', 'Contextuels', 'Signalés']
+    col_widths = [0.24, 0.07, 0.08, 0.155, 0.09, 0.09, 0.08, 0.095, 0.08]
     rows = []
     for var, chk in all_checks.items():
         cfg = VARIABLES.get(var)
@@ -453,7 +493,8 @@ def _cover_page(pdf: PdfPages, df: pd.DataFrame, station_info: pd.DataFrame,
 
     pdf.savefig(fig, bbox_inches='tight')
     if sheets_dir:
-        fig.savefig(os.path.join(sheets_dir, 'qc_cover.png'), bbox_inches='tight', dpi=150)
+        fig.savefig(os.path.join(sheets_dir, 'controle_qualite_couverture.png'),
+                    bbox_inches='tight', dpi=150)
     plt.close(fig)
 
 
@@ -479,7 +520,7 @@ def _variable_page(pdf: PdfPages, var: str, series: pd.Series,
         cfg (VarConfig): Display label, unit, and threshold configuration.
         chk (dict): Check results dict from ``_check_variable``.
         sheets_dir (str, optional): If provided, the full A4 page is saved as
-            ``{sheets_dir}/qc_{label_slug}.png`` at 150 dpi.
+            ``{sheets_dir}/controle_qualite_{var}.png`` at 150 dpi.
         figs_dir (str, optional): If provided, individual subplots are saved
             as PNG at 300 dpi under ``{figs_dir}/``.
     """
@@ -499,15 +540,18 @@ def _variable_page(pdf: PdfPages, var: str, series: pd.Series,
     clean = chk['flags'] == ''
     ax_ts.plot(dates[clean], series[clean],
                color='#2c3e50', linewidth=0.35, alpha=0.7, zorder=2,
-               label='Valid')
+               label='Valide')
     for code, color in _FLAG_COLORS.items():
+        # Masks still match English internal codes
         mask = chk['flags'].str.contains(code, regex=False)
         if mask.any():
             ax_ts.scatter(dates[mask], series[mask],
-                          color=color, s=7, zorder=3, label=code, alpha=0.85)
+                          color=color, s=7, zorder=3,
+                          label=_FLAG_LABEL_FR.get(code, code), alpha=0.85)
     if cfg.phys_min is not None:
         ax_ts.axhline(cfg.phys_min, color='red', linewidth=0.7, linestyle='--',
-                      alpha=0.45, label=f'Physical bounds [{cfg.phys_min}, {cfg.phys_max}]')
+                      alpha=0.45,
+                      label=f'Bornes physiques [{cfg.phys_min}, {cfg.phys_max}]')
         ax_ts.axhline(cfg.phys_max, color='red', linewidth=0.7, linestyle='--', alpha=0.45)
     ax_ts.set_ylabel(f"{cfg.label} ({cfg.unit})", fontsize=9)
     ax_ts.legend(fontsize=7, ncol=4, loc='upper right',
@@ -521,23 +565,26 @@ def _variable_page(pdf: PdfPages, var: str, series: pd.Series,
     valid = series.dropna()
     if len(valid) > 0:
         stats_data = [
-            ['Total N',    f"{chk['n']:,}"],
-            ['Valid N',    f"{len(valid):,}"],
-            ['Missing',    f"{chk['n_missing']:,}  ({chk['pct_missing']:.1f} %)"],
-            ['Minimum',    f"{valid.min():.3f}"],
-            ['Maximum',    f"{valid.max():.3f}"],
-            ['Mean',       f"{valid.mean():.3f}"],
-            ['Std Dev',    f"{valid.std():.3f}"],
-            ['Median',     f"{valid.median():.3f}"],
-            ['Q 0.01',     f"{valid.quantile(0.01):.3f}"],
-            ['Q 0.99',     f"{valid.quantile(0.99):.3f}"],
+            ['Nombre total',        f"{chk['n']:,}"],
+            ['Valeurs valides',     f"{len(valid):,}"],
+            ['Valeurs manquantes',  f"{chk['n_missing']:,}  ({chk['pct_missing']:.1f} %)"],
+            ['Minimum',             f"{valid.min():.3f}"],
+            ['Maximum',             f"{valid.max():.3f}"],
+            ['Moyenne',             f"{valid.mean():.3f}"],
+            ['Écart-type',          f"{valid.std():.3f}"],
+            ['Médiane',             f"{valid.median():.3f}"],
+            ['Quantile 1 %',        f"{valid.quantile(0.01):.3f}"],
+            ['Quantile 99 %',       f"{valid.quantile(0.99):.3f}"],
         ]
     else:
-        stats_data = [['Total N', f"{chk['n']:,}"], ['Data', 'All missing']]
-    tbl = ax_tbl.table(cellText=stats_data, colLabels=['Statistic', 'Value'],
+        stats_data = [
+            ['Nombre total', f"{chk['n']:,}"],
+            ['Données', 'Toutes les valeurs sont manquantes'],
+        ]
+    tbl = ax_tbl.table(cellText=stats_data, colLabels=['Statistique', 'Valeur'],
                        loc='upper center', cellLoc='left')
     _style_table(tbl)
-    ax_tbl.set_title('Descriptive Statistics', fontsize=9,
+    ax_tbl.set_title('Statistiques descriptives', fontsize=9,
                      fontweight='bold', loc='left', pad=4)
 
     # ── Flags summary ─────────────────────────────────────────────────────
@@ -550,20 +597,20 @@ def _variable_page(pdf: PdfPages, var: str, series: pd.Series,
 
     n_flagged   = int((chk['flags'] != '').sum())
     pct_flagged = f"{100 * n_flagged / n:.2f} %" if n else '–'
+    code_order = ['MISSING', 'ABSURD', 'JUMP', 'PLATEAU', 'CONTEXTUAL', 'TOTAL']
     flg_rows = [
-        ['MISSING',    f"{chk['n_missing']:,}",    _pct('n_missing')],
-        ['ABSURD',     f"{chk['n_absurd']:,}",     _pct('n_absurd')],
-        ['JUMP',       f"{chk['n_jumps']:,}",      _pct('n_jumps')],
-        ['PLATEAU',    f"{chk['n_plateau']:,}",    _pct('n_plateau')],
-        ['CONTEXTUAL', f"{chk['n_contextual']:,}", _pct('n_contextual')],
-        ['TOTAL',      f"{n_flagged:,}",           pct_flagged],
+        [_FLAG_LABEL_FR['MISSING'],    f"{chk['n_missing']:,}",    _pct('n_missing')],
+        [_FLAG_LABEL_FR['ABSURD'],     f"{chk['n_absurd']:,}",     _pct('n_absurd')],
+        [_FLAG_LABEL_FR['JUMP'],       f"{chk['n_jumps']:,}",      _pct('n_jumps')],
+        [_FLAG_LABEL_FR['PLATEAU'],    f"{chk['n_plateau']:,}",    _pct('n_plateau')],
+        [_FLAG_LABEL_FR['CONTEXTUAL'], f"{chk['n_contextual']:,}", _pct('n_contextual')],
+        [_FLAG_TOTAL_LABEL_FR,         f"{n_flagged:,}",           pct_flagged],
     ]
-    tbl2 = ax_flg.table(cellText=flg_rows, colLabels=['Flag', 'Count', '%'],
+    tbl2 = ax_flg.table(cellText=flg_rows, colLabels=['Anomalie', 'Nombre', '%'],
                         loc='upper center', cellLoc='center')
     tbl2.auto_set_font_size(False)
-    tbl2.set_fontsize(8)
+    tbl2.set_fontsize(7.5)
     tbl2.scale(1, 1.35)
-    code_order = ['MISSING', 'ABSURD', 'JUMP', 'PLATEAU', 'CONTEXTUAL', 'TOTAL']
     for (r, c), cell in tbl2.get_celld().items():
         cell.set_edgecolor('white')
         if r == 0:
@@ -572,7 +619,7 @@ def _variable_page(pdf: PdfPages, var: str, series: pd.Series,
         elif 1 <= r <= len(code_order):
             bg = _FLAG_BG.get(code_order[r - 1], '#ffffff')
             cell.set_facecolor(bg)
-    ax_flg.set_title('Quality Flags', fontsize=9, fontweight='bold', loc='left', pad=4)
+    ax_flg.set_title('Anomalies qualité', fontsize=9, fontweight='bold', loc='left', pad=4)
 
     # ── Missing values per year ───────────────────────────────────────────
     ax_bar = fig.add_subplot(gs[2, :])
@@ -588,28 +635,32 @@ def _variable_page(pdf: PdfPages, var: str, series: pd.Series,
                              edgecolor='white', linewidth=0.5, alpha=0.8, zorder=3)
         ax_bar2.plot(years, pct_yr.values, color='black', marker='o', markersize=3,
                      linewidth=1.2, linestyle='--', alpha=0.7)
-        ax_bar2.set_ylabel('% missing', fontsize=8)
+        ax_bar2.set_ylabel('% manquant', fontsize=8)
         ax_bar2.yaxis.set_major_formatter(mticker.FormatStrFormatter('%.1f %%'))
         ax_bar2.tick_params(labelsize=7)
         for bar, val in zip(bars, na_yr.values):
             if val > 0:
                 ax_bar.text(bar.get_x() + bar.get_width() / 2, bar.get_height(),
                             str(int(val)), ha='center', va='bottom', fontsize=6)
-        ax_bar.set_ylabel('Missing values', fontsize=9)
+        ax_bar.set_ylabel('Valeurs manquantes', fontsize=9)
         ax_bar.set_xticks(years)
         ax_bar.set_xticklabels(years, rotation=45, ha='right', fontsize=7)
         ax_bar.grid(axis='y', alpha=0.25)
         ax_bar.set_axisbelow(True)
-    ax_bar.set_title('Missing Values per Year', fontsize=9,
+    ax_bar.set_title('Valeurs manquantes par année', fontsize=9,
                      fontweight='bold', loc='left', pad=4)
 
-    slug = label_slug(cfg.label)
+    # Stable ASCII filename from variable code (avoids accented French labels)
+    slug = var
     pdf.savefig(fig, bbox_inches='tight')
     if sheets_dir:
-        fig.savefig(os.path.join(sheets_dir, f'qc_{slug}.png'), bbox_inches='tight', dpi=150)
+        fig.savefig(os.path.join(sheets_dir, f'controle_qualite_{slug}.png'),
+                    bbox_inches='tight', dpi=150)
     if figs_dir:
-        save_ax(fig, ax_ts,  os.path.join(figs_dir, f'qc_{slug}_timeseries.png'),       dpi=300)
-        save_ax(fig, ax_bar, os.path.join(figs_dir, f'qc_{slug}_missing_per_year.png'), dpi=300)
+        save_ax(fig, ax_ts,  os.path.join(
+            figs_dir, f'controle_qualite_{slug}_serie_temporelle.png'), dpi=300)
+        save_ax(fig, ax_bar, os.path.join(
+            figs_dir, f'controle_qualite_{slug}_manquants_par_annee.png'), dpi=300)
     plt.close(fig)
 
 
@@ -619,7 +670,7 @@ def generate_quality_pdf(dataset_manager, station_info: pd.DataFrame,
                          output_dir: str = "out") -> dict:
     """
     Run quality checks on all variables present in dataset_manager.data
-    and write quality_checks.pdf to output_dir.
+    and write controle_qualite.pdf to output_dir.
     Returns all_checks dict (var -> check results) so callers can attach
     flags to the dataset before saving the CSV.
     """
@@ -641,29 +692,31 @@ def generate_quality_pdf(dataset_manager, station_info: pd.DataFrame,
         all_checks[var] = chk
         n_flagged = int((chk['flags'] != '').sum())
         logger.info(
-            "QC %-8s | missing=%d  absurd=%d  jumps=%d  plateau=%d  ctx=%d  "
-            "flagged=%d (%.1f %%)",
+            "CQ %-8s | manquants=%d  hors_bornes=%d  variations=%d  "
+            "plateaux=%d  ctx=%d  signalés=%d (%.1f %%)",
             var, chk['n_missing'], chk['n_absurd'], chk['n_jumps'],
             chk['n_plateau'], chk['n_contextual'],
             n_flagged, chk['pct_missing'],
         )
 
     if not all_checks:
-        logger.warning("No recognised variables found — quality PDF not generated.")
+        logger.warning(
+            "Aucune variable reconnue — rapport de contrôle qualité non généré."
+        )
         return {}
 
     # Cross-variable coherence checks
     coherence_results = _check_coherence(df, dates, station_info)
     for key, chk in coherence_results.items():
         if chk['n']:
-            logger.info("Coherence %-14s | incidents=%d", key, chk['n'])
+            logger.info("Cohérence %-14s | incidents=%d", key, chk['n'])
 
     os.makedirs(output_dir, exist_ok=True)
     sheets_dir = os.path.join(output_dir, 'sheets')
     figs_dir   = os.path.join(output_dir, 'figs')
     os.makedirs(sheets_dir, exist_ok=True)
     os.makedirs(figs_dir,  exist_ok=True)
-    out_path = os.path.join(output_dir, 'quality_checks.pdf')
+    out_path = os.path.join(output_dir, 'controle_qualite.pdf')
 
     with PdfPages(out_path) as pdf:
         _cover_page(pdf, df, station_info, all_checks, n_gaps, n_dup, sheets_dir=sheets_dir)
@@ -673,5 +726,5 @@ def generate_quality_pdf(dataset_manager, station_info: pd.DataFrame,
             _variable_page(pdf, var, df[var], dates, VARIABLES[var], chk,
                            sheets_dir=sheets_dir, figs_dir=figs_dir)
 
-    logger.info("Quality report saved: %s", out_path)
+    logger.info("Rapport de contrôle qualité enregistré : %s", out_path)
     return all_checks
