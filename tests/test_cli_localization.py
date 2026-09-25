@@ -133,3 +133,22 @@ def test_station_selector_empty_list_message_french() -> None:
         ValueError, match="Liste de stations vide — aucune sélection possible"
     ):
         select_isd_station(pd.DataFrame())
+
+
+def test_parse_coord_error_is_french() -> None:
+    from src.utils import parse_coord
+
+    with pytest.raises(
+        ValueError, match="Impossible d’interpréter la coordonnée"
+    ):
+        parse_coord("coordonnée-invalide")
+
+
+def test_parse_coord_valid_cases_unchanged() -> None:
+    from src.utils import parse_coord
+
+    assert parse_coord("48.85") == pytest.approx(48.85)
+    assert parse_coord("48,85") == pytest.approx(48.85)
+    assert parse_coord("44,38°N") == pytest.approx(44.38)
+    assert parse_coord("4,64°E") == pytest.approx(4.64)
+    assert parse_coord("-2.35") == pytest.approx(-2.35)

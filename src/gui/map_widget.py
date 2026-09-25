@@ -246,7 +246,7 @@ def _make_html(
       options: { position: 'topright' },
       onAdd: function() {
         const btn = L.DomUtil.create('div', 'theme-toggle');
-        btn.title = 'Toggle light / dark theme';
+        btn.title = 'Basculer entre thème clair et sombre';
         btn.innerHTML = '🌙';
         L.DomEvent.on(btn, 'click', function(e) {
           L.DomEvent.stopPropagation(e);

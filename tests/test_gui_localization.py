@@ -192,3 +192,5 @@ def test_map_html_french_strings() -> None:
     assert "Période" in html
     assert "Sélectionner cette station" in html
     assert "Select this station" not in html
+    assert "Basculer entre thème clair et sombre" in html
+    assert "Toggle light / dark theme" not in html
