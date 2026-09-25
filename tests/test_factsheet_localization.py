@@ -18,6 +18,7 @@ import pandas as pd
 
 from src.data_facts_report import (
     MIN_YEARS_WARNING,
+    _COVER_SUMMARY_COLUMNS,
     _THRESHOLDS,
     _annual_agg,
     _mk_text,
@@ -28,6 +29,14 @@ from src.data_facts_report import (
 
 def test_min_years_warning_unchanged() -> None:
     assert MIN_YEARS_WARNING == 20
+
+
+def test_cover_summary_distinguishes_hourly_extremes() -> None:
+    """Extremes in the cover synthesis are hourly, not annual."""
+    assert "Minimum horaire" in _COVER_SUMMARY_COLUMNS
+    assert "Maximum horaire" in _COVER_SUMMARY_COLUMNS
+    assert "Minimum" not in _COVER_SUMMARY_COLUMNS
+    assert "Maximum" not in _COVER_SUMMARY_COLUMNS
 
 
 def test_threshold_numeric_invariants() -> None:

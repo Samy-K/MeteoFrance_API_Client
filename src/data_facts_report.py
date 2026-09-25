@@ -249,6 +249,19 @@ def _wind_rose_ax(ax, ff: pd.Series, dd: pd.Series):
     ax.set_title(f'Calme (FF < 1 m/s) : {pct_calm:.1f}%', fontsize=7.5, pad=10)
 
 
+# Cover synthesis table: climatological value may be annual (RR1), while
+# extrema are always computed on hourly observations.
+_COVER_SUMMARY_COLUMNS = [
+    'Variable',
+    'Unité',
+    'Valeur climatologique',
+    'Minimum horaire',
+    'Maximum horaire',
+    'N valide',
+    'Manquants',
+]
+
+
 # ═══════════════════════════════════════════════════════════════════════════════
 # Cover page
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -320,7 +333,7 @@ def _cover_page(pdf: PdfPages, df: pd.DataFrame, station_info: pd.DataFrame,
         ('FF',    VARIABLE_LABELS_FR['FF'],
          'm/s',   'mean'),
         # Displayed value is mean of annual totals, not hourly mean
-        ('RR1',   'Cumul annuel moyen des précipitations',
+        ('RR1',   'Précipitations — cumul annuel moyen',
          'mm',    'sum'),
         ('N',     VARIABLE_LABELS_FR['N'],
          'octas', 'mean'),
@@ -343,10 +356,9 @@ def _cover_page(pdf: PdfPages, df: pd.DataFrame, station_info: pd.DataFrame,
         ])
     tn = ax_n.table(
         cellText=norm_rows,
-        colLabels=['Variable', 'Unité', 'Valeur climatologique',
-                   'Minimum', 'Maximum', 'N valide', 'Manquants'],
+        colLabels=_COVER_SUMMARY_COLUMNS,
         bbox=[0, 0, 1, 1], cellLoc='center',
-        colWidths=[0.30, 0.08, 0.16, 0.10, 0.10, 0.11, 0.12],
+        colWidths=[0.28, 0.08, 0.16, 0.13, 0.13, 0.10, 0.12],
     )
     _style_table(tn)
     for (r, c), cell in tn.get_celld().items():
