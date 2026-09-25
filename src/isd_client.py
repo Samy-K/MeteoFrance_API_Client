@@ -79,8 +79,8 @@ class ISDClient:
             return self._history
         if not os.path.exists(_ISD_STATIONS_CSV):
             logger.error(
-                "ISD station catalogue '%s' not found. "
-                "Run fetch_isd_stations.py first to generate it.",
+                "Catalogue de stations ISD '%s' introuvable. "
+                "Exécutez d’abord fetch_isd_stations.py pour le générer.",
                 _ISD_STATIONS_CSV,
             )
             sys.exit(1)
@@ -90,7 +90,7 @@ class ISDClient:
         for col in ('USAF', 'WBAN', 'BEGIN', 'END'):
             df[col] = pd.to_numeric(df[col], errors='coerce')
         self._history = df
-        logger.info("ISD catalogue loaded — %d stations.", len(df))
+        logger.info("Catalogue ISD chargé — %d stations.", len(df))
         return df
 
     def search_stations(self, query: str) -> pd.DataFrame:
@@ -110,8 +110,11 @@ class ISDClient:
         hits = df[mask].reset_index(drop=True)
         if len(hits) > _MAX_RESULTS:
             logger.warning(
-                "%d stations match '%s' — showing first %d. Refine your query.",
-                len(hits), query, _MAX_RESULTS,
+                "%d stations correspondent à « %s » — affichage des %d premières. "
+                "Affinez votre recherche.",
+                len(hits),
+                query,
+                _MAX_RESULTS,
             )
             hits = hits.iloc[:_MAX_RESULTS].reset_index(drop=True)
         return hits
@@ -202,14 +205,16 @@ class ISDClient:
 
         if not frames:
             raise RuntimeError(
-                "No ISD-Lite data could be retrieved for the requested period."
+                "Aucune donnée ISD-Lite n’a pu être récupérée pour la période demandée."
             )
 
         raw  = pd.concat(frames, ignore_index=True)
         data = self._parse_raw(raw)
         logger.info(
-            "ISD dataset built — %d hourly records (%d–%d).",
-            len(data), start_year, end_year,
+            "Jeu de données ISD construit — %d enregistrements horaires (%d–%d).",
+            len(data),
+            start_year,
+            end_year,
         )
         return DatasetManager(data)
 
@@ -220,14 +225,26 @@ class ISDClient:
             try:
                 r = requests.get(url, timeout=120)
                 if r.status_code == 404:
-                    logger.warning("Year %d — no file on server (404). Skipping.", year)
+                    logger.warning(
+                        "Année %d — aucun fichier disponible sur le serveur (404). "
+                        "Année ignorée.",
+                        year,
+                    )
                     return None
                 r.raise_for_status()
                 break
             except requests.RequestException as exc:
-                logger.warning("Year %d attempt %d/3 failed: %s", year, attempt, exc)
+                logger.warning(
+                    "Année %d tentative %d/3 échouée : %s",
+                    year,
+                    attempt,
+                    exc,
+                )
                 if attempt == 3:
-                    logger.error("Year %d skipped after 3 failures.", year)
+                    logger.error(
+                        "Année %d ignorée après 3 échecs.",
+                        year,
+                    )
                     return None
                 time.sleep(10)
 

@@ -65,7 +65,10 @@ def test_create_subset_skips_absent_column(
 def test_create_subset_raises_when_no_requested_columns_exist(
     dataset_manager: DatasetManager,
 ) -> None:
-    with pytest.raises(ValueError, match="No requested columns are present"):
+    with pytest.raises(
+        ValueError,
+        match="Aucune des colonnes demandées n’est présente",
+    ):
         dataset_manager.create_subset(columns=["FOO", "BAR"])
 
 

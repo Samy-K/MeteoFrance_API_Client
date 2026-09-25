@@ -54,7 +54,11 @@ def _parse_retry_wait(response: requests.Response, default: int = 65) -> int:
         dt = datetime.strptime(clean, '%Y-%m-%d %H:%M:%S%z')
         wait = math.ceil((dt - datetime.now(timezone.utc)).total_seconds()) + 2
         if wait > 0:
-            logger.info("Rate-limit window ends at %s — waiting %ds.", dt.isoformat(), wait)
+            logger.info(
+                "Limite de requêtes : prochaine disponibilité à %s — attente de %d s.",
+                dt.isoformat(),
+                wait,
+            )
             return wait
     except Exception:
         pass
@@ -78,7 +82,7 @@ class Client(object):
                 provided.
         """
         if not api_key and not application_id:
-            raise ValueError("Either an Token or an Application ID must be provided.")
+            raise ValueError("Un TOKEN ou un APPLICATION_ID doit être fourni.")
         self.base_url = base_url if base_url is not None else "DEFAULT_BASE_URL"
         self.session = requests.Session()
         self.api_key = api_key
@@ -95,7 +99,10 @@ class Client(object):
                 self.obtain_oauth2_token()
                 response = self.session.request(method, url, **kwargs)
             else:
-                logger.error("Token is out of date and no Application ID was supplied. Update API_config.txt with valid credentials.")
+                logger.error(
+                    "Le token n’est plus valide et aucun APPLICATION_ID n’a été fourni. "
+                    "Mettez à jour API_config.txt avec des identifiants valides."
+                )
         return response
 
     def obtain_oauth2_token(self):
@@ -112,7 +119,10 @@ class Client(object):
             access_token_response.raise_for_status()
             token = access_token_response.json()['access_token']
         except (requests.RequestException, KeyError, ValueError) as e:
-            raise RuntimeError(f"OAuth2 authentication failed. Check APPLICATION_ID in API_config.txt. ({e})")
+            raise RuntimeError(
+                f"Échec de l’authentification OAuth2. "
+                f"Vérifiez APPLICATION_ID dans API_config.txt. ({e})"
+            )
         self.session.headers.update({'Authorization': 'Bearer %s' % token})
 
     def get_stations_list(self, DEPARTEMENT):
@@ -129,7 +139,11 @@ class Client(object):
         if response.status_code == 200:
             return response.json()
         else:
-            logger.error("get_stations_list() : Unexpected status code %s: %s", response.status_code, response.text)
+            logger.error(
+                "get_stations_list() : Code HTTP inattendu %s : %s",
+                response.status_code,
+                response.text,
+            )
             return None
 
     def get_station_info(self, station_id):
@@ -215,10 +229,14 @@ class Client(object):
 
             for attempt in range(1, max_retries + 1):
                 if attempt == 1:
-                    logger.info("Placing order for the year %d…", year)
+                    logger.info("Création de la commande pour l’année %d…", year)
                 else:
-                    logger.info("Placing order for the year %d — retry %d/%d…",
-                                year, attempt, max_retries)
+                    logger.info(
+                        "Création de la commande pour l’année %d — tentative %d/%d…",
+                        year,
+                        attempt,
+                        max_retries,
+                    )
                 response = self.request('GET', url)
                 time.sleep(REQUEST_INTERVAL)
 
@@ -227,30 +245,44 @@ class Client(object):
                         order_id = response.json()[
                             'elaboreProduitAvecDemandeResponse']['return']
                         order_ids.append(order_id)
-                        logger.info("Year %d — order placed: %s", year, order_id)
+                        logger.info(
+                            "Année %d — commande créée : %s", year, order_id
+                        )
                     except (ValueError, KeyError):
-                        logger.error("Year %d — could not extract order ID from response.",
-                                     year)
+                        logger.error(
+                            "Année %d — impossible d’extraire l’identifiant "
+                            "de commande de la réponse.",
+                            year,
+                        )
                     break  # success or unrecoverable parse error — move to next year
 
                 elif response.status_code == 429:
                     wait = _parse_retry_wait(response, default=65)
                     if attempt < max_retries:
                         logger.warning(
-                            "Year %d — rate limited (429), attempt %d/%d, "
-                            "waiting %ds before retry.",
-                            year, attempt, max_retries, wait,
+                            "Année %d — limite de requêtes atteinte (429), "
+                            "tentative %d/%d, attente de %d s avant nouvelle tentative.",
+                            year,
+                            attempt,
+                            max_retries,
+                            wait,
                         )
                         time.sleep(wait)
                     else:
                         logger.error(
-                            "Year %d — rate limit persists after %d attempts, skipping.",
-                            year, max_retries,
+                            "Année %d — limite de requêtes persistante après "
+                            "%d tentatives, année ignorée.",
+                            year,
+                            max_retries,
                         )
 
                 else:
-                    logger.error("Year %d — unexpected status %s: %s",
-                                 year, response.status_code, response.text[:200])
+                    logger.error(
+                        "Année %d — code HTTP inattendu %s : %s",
+                        year,
+                        response.status_code,
+                        response.text[:200],
+                    )
                     break  # non-retryable error
 
         return order_ids
@@ -283,39 +315,69 @@ class Client(object):
                     filename = f"command_{order_id}_RAW_DATA.csv"
                     with open(filename, 'wb') as f:
                         f.write(response.content)
-                    logger.info("Order %s downloaded → %s", order_id, filename)
+                    logger.info(
+                        "Commande %s téléchargée → %s", order_id, filename
+                    )
                     ready = True
                 elif response.status_code == 429:
                     attempt += 1
-                    logger.warning("Order %s — rate limited (429), attempt %d/%d, waiting 60s.", order_id, attempt, max_attempts)
+                    logger.warning(
+                        "Commande %s — limite de requêtes atteinte (429), "
+                        "tentative %d/%d, attente de 60 s.",
+                        order_id,
+                        attempt,
+                        max_attempts,
+                    )
                     time.sleep(60 - REQUEST_INTERVAL)  # REQUEST_INTERVAL already elapsed above
                 elif response.status_code in [204, 500]:
                     attempt += 1
                     wait_time = 10 if response.status_code == 204 else 60
-                    logger.warning("Order %s — status %s, attempt %d/%d, waiting %ds.", order_id, response.status_code, attempt, max_attempts, wait_time)
+                    logger.warning(
+                        "Commande %s — statut %s, tentative %d/%d, attente de %d s.",
+                        order_id,
+                        response.status_code,
+                        attempt,
+                        max_attempts,
+                        wait_time,
+                    )
                     time.sleep(wait_time - REQUEST_INTERVAL)  # REQUEST_INTERVAL already elapsed above
                 elif response.status_code in [404, 410, 507]:
                     body = response.text or ''
                     if 'pas de donn' in body.lower() or 'pas de données' in body.lower():
                         logger.warning(
-                            "Order %s — no data available for this period (skipped).",
+                            "Commande %s — aucune donnée disponible pour "
+                            "cette période (ignorée).",
                             order_id,
                         )
                     elif response.status_code == 410:
-                        logger.warning("Order %s — order expired (410), skipped.", order_id)
+                        logger.warning(
+                            "Commande %s — commande expirée (410), ignorée.",
+                            order_id,
+                        )
                     elif response.status_code == 507:
-                        logger.error("Order %s — server storage full (507), skipped.", order_id)
+                        logger.error(
+                            "Commande %s — stockage serveur saturé (507), ignorée.",
+                            order_id,
+                        )
                     else:
                         logger.error(
-                            "Order %s — download failed with status %s: %s",
-                            order_id, response.status_code, body[:200],
+                            "Commande %s — échec du téléchargement, statut %s : %s",
+                            order_id,
+                            response.status_code,
+                            body[:200],
                         )
                     break
                 else:
                     logger.error(
-                        "Order %s — unexpected status %s: %s",
-                        order_id, response.status_code, response.text[:200],
+                        "Commande %s — code HTTP inattendu %s : %s",
+                        order_id,
+                        response.status_code,
+                        response.text[:200],
                     )
                     break
             if attempt == max_attempts:
-                logger.error("Order %s — maximum retry attempts (%d) reached.", order_id, max_attempts)
+                logger.error(
+                    "Commande %s — nombre maximal de tentatives (%d) atteint.",
+                    order_id,
+                    max_attempts,
+                )

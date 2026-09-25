@@ -13,7 +13,8 @@ Baseline fork :
 ## Environnement recommandé
 
 ```text
-Python >= 3.12
+Python ≥ 3.10
+Python 3.12 recommandé et validé sur dev1
 ```
 
 ## Installation
@@ -47,6 +48,8 @@ Les fixtures utilisent uniquement des données météorologiques synthétiques.
 MPLBACKEND=Agg QT_QPA_PLATFORM=offscreen pytest -q
 ```
 
+Voir aussi [VALIDATION.md](VALIDATION.md).
+
 ## Compilation
 
 ```bash
@@ -56,7 +59,19 @@ python -m compileall -q main.py main_gui.py src
 ## Localisation française
 
 Voir [LOCALIZATION.md](LOCALIZATION.md) : codes internes stables vs libellés
-d’export CSV (PR-1 horaire ; agrégation journalière = PR-2).
+d’export / restitution.
+
+Progression du fork :
+
+```text
+PR-1 → CSV horaire FR
+PR-2 → moteur journalier
+PR-3 → CSV journalier FR
+PR-4 → contrôle qualité FR
+PR-5 → fiche climatologique FR
+PR-6 → GUI / CLI FR
+PR-7 → validation finale
+```
 
 ## Smoke import GUI
 
