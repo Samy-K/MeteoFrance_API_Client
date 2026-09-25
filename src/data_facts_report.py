@@ -1,13 +1,13 @@
 """
 Climatological factsheet generator for hourly meteorological data.
 
-Produces ``factsheet.pdf`` (one A4 page per variable group) plus PNG
+Produces ``fiche_climatologique.pdf`` (one A4 page per variable group) plus PNG
 Full-page sheets saved in ``output_dir/sheets/``.
 Individual subplot figures saved in ``output_dir/figs/``.
 
 Pages generated (skipped automatically when the variable is absent)
 --------------------------------------------------------------------
-- Cover         station info + full-period climatological normals table
+- Cover         station info + full-period climatological synthesis table
 - Temperature   T (+ TD overlay) — monthly clim, diurnal cycle, annual trend, records
 - Humidity      U, UABS          — monthly clim, diurnal cycle, annual trend, records
 - Pressure      PSTAT            — monthly clim, diurnal cycle, annual trend, records
@@ -39,14 +39,15 @@ import pandas as pd
 from matplotlib.backends.backend_pdf import PdfPages
 from matplotlib.patches import Patch
 
+from src.localization import STATION_METADATA_LABELS_FR, VARIABLE_LABELS_FR
 from src.utils import mann_kendall as _mann_kendall, style_table as _style_table, save_ax, label_slug
 
 logger = logging.getLogger(__name__)
 
 MIN_YEARS_WARNING = 20
 
-_MONTH_ABBR = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-               'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+_MONTH_ABBR = ['Jan', 'Fév', 'Mar', 'Avr', 'Mai', 'Juin',
+               'Juil', 'Aoû', 'Sep', 'Oct', 'Nov', 'Déc']
 _SEASONS = {
     'DJF': [12, 1, 2],
     'MAM': [3, 4, 5],
@@ -61,23 +62,24 @@ _SEASON_COLORS = {
 }
 
 # (variable, operator, threshold, label, y-axis unit)
+# Counts are hourly exceedances — labels must remain in hours, never days.
 _THRESHOLDS = [
-    ('T',   '>',  25.0, 'Summer hours  (T > 25 °C)',         'h / yr'),
-    ('T',   '>',  35.0, 'Heat-wave hours  (T > 35 °C)',      'h / yr'),
-    ('T',   '<',   0.0, 'Frost hours  (T < 0 °C)',           'h / yr'),
-    ('RR1', '>',   1.0, 'Rainy hours  (RR1 > 1 mm)',         'h / yr'),
-    ('FF',  '>',  10.0, 'Strong-wind hours  (FF > 10 m/s)',  'h / yr'),
+    ('T',   '>',  25.0, 'Heures avec T > 25 °C',              'h / an'),
+    ('T',   '>',  35.0, 'Heures avec T > 35 °C',              'h / an'),
+    ('T',   '<',   0.0, 'Heures de gel (T < 0 °C)',           'h / an'),
+    ('RR1', '>',   1.0, 'Heures avec précipitations > 1 mm',  'h / an'),
+    ('FF',  '>',  10.0, 'Heures avec vent > 10 m/s',          'h / an'),
 ]
 
 
 def _mk_text(tau: float, p: float, slope: float, unit: str) -> str:
     if any(np.isnan(v) for v in [tau, p, slope]):
-        return "Mann-Kendall: insufficient data (< 4 years)"
+        return "Mann-Kendall : données insuffisantes (< 4 ans)"
     arrow = '↑' if slope > 0 else ('↓' if slope < 0 else '→')
-    sig   = "p < 0.05  ✓" if p < 0.05 else f"p = {p:.2f}  (not significant)"
+    sig   = "p < 0.05  ✓" if p < 0.05 else f"p = {p:.2f}  (non significatif)"
     return (
         f"Mann-Kendall   τ = {tau:.3f}    {sig}\n"
-        f"Theil-Sen slope:  {arrow} {abs(slope * 10):.4f} {unit}/decade"
+        f"Pente de Theil-Sen :  {arrow} {abs(slope * 10):.4f} {unit}/décennie"
     )
 
 
@@ -122,7 +124,7 @@ def _top5(series: pd.Series, dates: pd.Series, mode: str = 'max') -> pd.DataFram
     return pd.DataFrame({
         'Rank':  range(1, len(idx) + 1),
         'Value': valid.loc[idx].values,
-        'Date':  dates.loc[idx].dt.strftime('%Y-%m-%d %Hh').values,
+        'Date':  dates.loc[idx].dt.strftime('%d/%m/%Y %Hh').values,
     })
 
 
@@ -166,7 +168,7 @@ def _diurnal_ax(ax, series: pd.Series, dti: pd.DatetimeIndex, unit: str):
                         color=_SEASON_COLORS[seas], alpha=0.10)
     ax.set_xticks(range(0, 24, 3))
     ax.set_xticklabels([f'{h:02d}' for h in range(0, 24, 3)], fontsize=6)
-    ax.set_xlabel('Hour (UTC)', fontsize=7)
+    ax.set_xlabel('Heure (UTC)', fontsize=7)
     ax.set_ylabel(unit, fontsize=8)
     ax.legend(fontsize=6.5, ncol=2, framealpha=0.7)
     ax.grid(alpha=0.20)
@@ -204,7 +206,7 @@ def _wind_rose_ax(ax, ff: pd.Series, dd: pd.Series):
     """Draw a 16-sector wind rose on a polar axes (must use projection='polar')."""
     n_tot = int(ff.notna().sum())
     if n_tot == 0:
-        ax.text(0.5, 0.5, 'No data', ha='center', va='center',
+        ax.text(0.5, 0.5, 'Pas de données', ha='center', va='center',
                 transform=ax.transAxes)
         return
 
@@ -237,14 +239,14 @@ def _wind_rose_ax(ax, ff: pd.Series, dd: pd.Series):
     ax.set_theta_zero_location('N')
     ax.set_theta_direction(-1)
     ax.set_xticks(np.deg2rad([0, 45, 90, 135, 180, 225, 270, 315]))
-    ax.set_xticklabels(['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], fontsize=7)
+    ax.set_xticklabels(['N', 'NE', 'E', 'SE', 'S', 'SO', 'O', 'NO'], fontsize=7)
     ax.tick_params(axis='y', labelsize=6)
     ax.yaxis.set_major_formatter(mticker.FormatStrFormatter('%.1f%%'))
     ax.grid(alpha=0.3)
 
     n_calm   = int((ff.dropna() < 1).sum())
     pct_calm = 100.0 * n_calm / n_tot
-    ax.set_title(f'Calm (FF < 1 m/s): {pct_calm:.1f}%', fontsize=7.5, pad=10)
+    ax.set_title(f'Calme (FF < 1 m/s) : {pct_calm:.1f}%', fontsize=7.5, pad=10)
 
 
 # ═══════════════════════════════════════════════════════════════════════════════
@@ -257,7 +259,7 @@ def _cover_page(pdf: PdfPages, df: pd.DataFrame, station_info: pd.DataFrame,
     fig = plt.figure(figsize=(8.27, 11.69))
     fig.patch.set_facecolor('white')
 
-    fig.text(0.5, 0.975, "Climatological Factsheet",
+    fig.text(0.5, 0.975, "Fiche climatologique",
              ha='center', fontsize=18, fontweight='bold')
     fig.text(0.5, 0.951,
              f"{station_info.iloc[0].get('ID', '')}  –  "
@@ -268,46 +270,60 @@ def _cover_page(pdf: PdfPages, df: pd.DataFrame, station_info: pd.DataFrame,
              f"{df['DATE'].max().strftime('%d/%m/%Y')}",
              ha='center', fontsize=11, color='#555')
     fig.text(0.5, 0.912,
-             f"Generated on {datetime.now().strftime('%d/%m/%Y at %H:%M')}",
+             f"Générée le {datetime.now().strftime('%d/%m/%Y à %H:%M')}",
              ha='center', fontsize=9, color='#777')
+    fig.text(0.5, 0.896,
+             "Analyses réalisées à partir des observations horaires UTC",
+             ha='center', fontsize=8, color='#888')
 
-    y_cur = 0.893
+    y_cur = 0.877
     if n_years < MIN_YEARS_WARNING:
         fig.text(0.5, y_cur,
-                 f"Warning — only {n_years:.0f} years of data: "
-                 "climatological statistics may not be representative.",
+                 f"Attention — seulement {n_years:.0f} années de données : "
+                 "les statistiques climatologiques peuvent ne pas être représentatives.",
                  ha='center', fontsize=8.5, color='#c0392b', fontweight='bold')
         y_cur -= 0.020
 
     # Station info
-    fig.text(0.06, y_cur, 'Station Information',
+    fig.text(0.06, y_cur, 'Informations sur la station',
              fontsize=10, fontweight='bold', color='#2c3e50')
     ax_i = fig.add_axes([0.06, y_cur - 0.120, 0.88, 0.112])
     ax_i.axis('off')
     keys = ['ID', 'Nom', 'Altitude', 'Latitude', 'Longitude', 'DateDebut', 'DateFin']
-    rows = [[k, str(station_info.iloc[0].get(k, '–'))]
+    rows = [[STATION_METADATA_LABELS_FR.get(k, k),
+             str(station_info.iloc[0].get(k, '–'))]
             for k in keys if k in station_info.columns]
-    t = ax_i.table(cellText=rows, colLabels=['Parameter', 'Value'],
+    t = ax_i.table(cellText=rows, colLabels=['Paramètre', 'Valeur'],
                    bbox=[0, 0, 1, 1], cellLoc='left')
     _style_table(t)
 
-    # Climatological normals
+    # Climatological synthesis (full available period — not official normals)
     y_norm = y_cur - 0.138
-    fig.text(0.06, y_norm, 'Climatological Normals (full period)',
+    fig.text(0.06, y_norm, 'Synthèse climatologique sur la période',
              fontsize=10, fontweight='bold', color='#2c3e50')
     ax_n = fig.add_axes([0.06, 0.16, 0.88, y_norm - 0.18])
     ax_n.axis('off')
 
     _NORM = [
-        ('T',     '2 m Temperature',      '°C',    'mean'),
-        ('TD',    'Dew Point',            '°C',    'mean'),
-        ('U',     'Relative Humidity',    '%',     'mean'),
-        ('UABS',  'Absolute Humidity',    'g/m³',  'mean'),
-        ('PSTAT', 'Station Pressure',     'hPa',   'mean'),
-        ('GLO',   'Global Radiation',     'W/m²',  'mean'),
-        ('FF',    'Wind Speed',           'm/s',   'mean'),
-        ('RR1',   'Annual Precipitation', 'mm',    'sum'),
-        ('N',     'Cloud Cover',          'oktas', 'mean'),
+        ('T',     VARIABLE_LABELS_FR['T'],
+         '°C',    'mean'),
+        ('TD',    VARIABLE_LABELS_FR['TD'],
+         '°C',    'mean'),
+        ('U',     VARIABLE_LABELS_FR['U'],
+         '%',     'mean'),
+        ('UABS',  VARIABLE_LABELS_FR['UABS'],
+         'g/m³',  'mean'),
+        ('PSTAT', VARIABLE_LABELS_FR['PSTAT'],
+         'hPa',   'mean'),
+        ('GLO',   VARIABLE_LABELS_FR['GLO'],
+         'W/m²',  'mean'),
+        ('FF',    VARIABLE_LABELS_FR['FF'],
+         'm/s',   'mean'),
+        # Displayed value is mean of annual totals, not hourly mean
+        ('RR1',   'Cumul annuel moyen des précipitations',
+         'mm',    'sum'),
+        ('N',     VARIABLE_LABELS_FR['N'],
+         'octas', 'mean'),
     ]
     norm_rows = []
     for var, label, unit, agg in _NORM:
@@ -327,9 +343,10 @@ def _cover_page(pdf: PdfPages, df: pd.DataFrame, station_info: pd.DataFrame,
         ])
     tn = ax_n.table(
         cellText=norm_rows,
-        colLabels=['Variable', 'Unit', 'Mean', 'Min', 'Max', 'Valid N', 'Missing'],
+        colLabels=['Variable', 'Unité', 'Valeur climatologique',
+                   'Minimum', 'Maximum', 'N valide', 'Manquants'],
         bbox=[0, 0, 1, 1], cellLoc='center',
-        colWidths=[0.26, 0.08, 0.10, 0.10, 0.10, 0.11, 0.12],
+        colWidths=[0.30, 0.08, 0.16, 0.10, 0.10, 0.11, 0.12],
     )
     _style_table(tn)
     for (r, c), cell in tn.get_celld().items():
@@ -338,7 +355,7 @@ def _cover_page(pdf: PdfPages, df: pd.DataFrame, station_info: pd.DataFrame,
 
     pdf.savefig(fig, bbox_inches='tight')
     if sheets_dir:
-        fig.savefig(os.path.join(sheets_dir, 'factsheet_cover.png'),
+        fig.savefig(os.path.join(sheets_dir, 'fiche_climatologique_couverture.png'),
                     dpi=150, bbox_inches='tight')
     plt.close(fig)
 
@@ -358,7 +375,8 @@ def _page_temperature(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
 
     fig = plt.figure(figsize=(8.27, 11.69))
     fig.patch.set_facecolor('white')
-    title = "2 m Air Temperature" + ("  &  Dew Point" if has_td else "")
+    title = ("Température de l'air à 2 m et point de rosée" if has_td
+             else "Température de l'air à 2 m")
     fig.suptitle(title, fontsize=14, fontweight='bold', y=0.985)
     gs = fig.add_gridspec(3, 2, height_ratios=[2.4, 1.8, 1.4],
                           hspace=0.55, wspace=0.38,
@@ -385,37 +403,37 @@ def _page_temperature(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
     ax_c.fill_between(x, mn_tmin - sd_tmin, mn_tmin + sd_tmin,
                       alpha=0.18, color='#2980b9', zorder=1)
     ax_c.plot(x, mn_tmax,  color='#e74c3c', lw=2.0, marker='o', ms=4,
-              label='Mean daily max')
+              label='Maximum quotidien moyen')
     ax_c.plot(x, mn_tmean, color='#2c3e50', lw=2.0, marker='s', ms=3.5,
-              ls='--', label='Mean temperature')
+              ls='--', label='Température moyenne')
     ax_c.plot(x, mn_tmin,  color='#2980b9', lw=2.0, marker='o', ms=4,
-              label='Mean daily min')
+              label='Minimum quotidien moyen')
     ax_c.scatter(x, abs_tmax, marker='^', s=55, color='#922b21',
-                 zorder=5, label='Monthly record max')
+                 zorder=5, label='Record mensuel maximal')
     ax_c.scatter(x, abs_tmin, marker='v', s=55, color='#1a5276',
-                 zorder=5, label='Monthly record min')
+                 zorder=5, label='Record mensuel minimal')
     if has_td:
         TD_s  = pd.Series(df['TD'].values, index=dti)
         mn_td = TD_s.resample('D').mean().to_frame('v')
         mn_td['m'] = mn_td.index.month
         mn_td_m = mn_td.groupby('m')['v'].mean()
         ax_c.plot(x, mn_td_m.values, color='#27ae60', lw=1.6, marker='D',
-                  ms=3, ls=':', label='Mean dew point', alpha=0.85)
+                  ms=3, ls=':', label='Point de rosée moyen', alpha=0.85)
 
     ax_c.set_xticks(x)
     ax_c.set_xticklabels(_MONTH_ABBR, fontsize=8)
-    ax_c.set_ylabel('Temperature (°C)', fontsize=9)
+    ax_c.set_ylabel('Température (°C)', fontsize=9)
     ax_c.legend(fontsize=6.5, ncol=3, loc='best', framealpha=0.8)
     ax_c.grid(axis='y', alpha=0.20)
     ax_c.tick_params(axis='y', labelsize=7)
     ax_c.set_title(
-        'Monthly Climatology  (shading = ±1 σ interannual  |  triangles = absolute records)',
+        'Climatologie mensuelle  (zone = ±1 σ interannuel  |  triangles = records absolus)',
         fontsize=7.5, loc='left', pad=3)
 
     # ── Diurnal cycle by season ───────────────────────────────────────────
     ax_d = fig.add_subplot(gs[1, 0])
     _diurnal_ax(ax_d, T, dti, '°C')
-    ax_d.set_title('Diurnal Cycle by Season', fontsize=9,
+    ax_d.set_title('Cycle diurne par saison', fontsize=9,
                    fontweight='bold', loc='left', pad=3)
 
     # ── Annual mean + Theil-Sen trend ─────────────────────────────────────
@@ -424,25 +442,25 @@ def _page_temperature(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
     tau, p, slope, intercept = _mann_kendall(ann.values)
     _trend_ax(ax_t, ann, p, slope, intercept, '°C')
     _mk_box(ax_t, _mk_text(tau, p, slope, '°C'), p)
-    ax_t.set_title('Annual Mean Temperature + Trend', fontsize=9,
+    ax_t.set_title('Température moyenne annuelle et tendance', fontsize=9,
                    fontweight='bold', loc='left', pad=3)
 
     # ── Records table ─────────────────────────────────────────────────────
     ax_r = fig.add_subplot(gs[2, :])
-    ax_r.set_title('Temperature Records — Top 5', fontsize=9,
+    ax_r.set_title('Records de température — Top 5', fontsize=9,
                    fontweight='bold', loc='left', pad=3)
     _records_panel(ax_r, _top5(T, dates, 'max'), _top5(T, dates, 'min'),
                    'Max T (°C)', 'Min T (°C)', '°C')
 
     pdf.savefig(fig, bbox_inches='tight')
     if sheets_dir:
-        fig.savefig(os.path.join(sheets_dir, 'factsheet_temperature.png'),
+        fig.savefig(os.path.join(sheets_dir, 'fiche_climatologique_temperature.png'),
                     dpi=150, bbox_inches='tight')
     if figs_dir:
-        save_ax(fig, ax_c, os.path.join(figs_dir, 'factsheet_temperature_monthly_climatology.png'), dpi=300)
-        save_ax(fig, ax_d, os.path.join(figs_dir, 'factsheet_temperature_diurnal_cycle.png'),       dpi=300)
-        save_ax(fig, ax_t, os.path.join(figs_dir, 'factsheet_temperature_annual_trend.png'),        dpi=300)
-        save_ax(fig, ax_r, os.path.join(figs_dir, 'factsheet_temperature_records.png'),             dpi=300)
+        save_ax(fig, ax_c, os.path.join(figs_dir, 'fiche_climatologique_temperature_climatologie_mensuelle.png'), dpi=300)
+        save_ax(fig, ax_d, os.path.join(figs_dir, 'fiche_climatologique_temperature_cycle_diurne.png'),           dpi=300)
+        save_ax(fig, ax_t, os.path.join(figs_dir, 'fiche_climatologique_temperature_tendance_annuelle.png'),      dpi=300)
+        save_ax(fig, ax_r, os.path.join(figs_dir, 'fiche_climatologique_temperature_records.png'),                dpi=300)
     plt.close(fig)
 
 
@@ -461,7 +479,7 @@ def _page_humidity(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
 
     fig = plt.figure(figsize=(8.27, 11.69))
     fig.patch.set_facecolor('white')
-    fig.suptitle("Relative & Absolute Humidity", fontsize=14,
+    fig.suptitle("Humidité relative et humidité absolue", fontsize=14,
                  fontweight='bold', y=0.985)
     gs = fig.add_gridspec(3, 2, height_ratios=[1.8, 1.8, 1.4],
                           hspace=0.55, wspace=0.38,
@@ -476,9 +494,9 @@ def _page_humidity(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
         g  = _grp_month(df['U'], dti)
         mu, sd = g.mean(), g.std()
         ax_c.plot(x, mu.values, color='#2980b9', lw=2, marker='o', ms=4,
-                  label='Relative Humidity (%)')
+                  label='Humidité relative (%)')
         ax_c.fill_between(x, mu - sd, mu + sd, alpha=0.15, color='#2980b9')
-        ax_c.set_ylabel('Relative Humidity (%)', fontsize=8)
+        ax_c.set_ylabel('Humidité relative (%)', fontsize=8)
         ax_c.tick_params(axis='y', labelsize=7)
 
     if has_uabs:
@@ -486,9 +504,9 @@ def _page_humidity(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
         g2     = _grp_month(df['UABS'], dti)
         mu2, sd2 = g2.mean(), g2.std()
         target.plot(x, mu2.values, color='#27ae60', lw=2, marker='s', ms=4,
-                    ls='--', label='Absolute Humidity (g/m³)')
+                    ls='--', label='Humidité absolue (g/m³)')
         target.fill_between(x, mu2 - sd2, mu2 + sd2, alpha=0.12, color='#27ae60')
-        target.set_ylabel('Absolute Humidity (g/m³)', fontsize=8)
+        target.set_ylabel('Humidité absolue (g/m³)', fontsize=8)
         target.tick_params(axis='y', labelsize=7)
 
     ax_c.set_xticks(x)
@@ -497,7 +515,7 @@ def _page_humidity(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
     lines1, lbl1 = ax_c.get_legend_handles_labels()
     lines2, lbl2 = (ax_c2.get_legend_handles_labels() if ax_c2 else ([], []))
     ax_c.legend(lines1 + lines2, lbl1 + lbl2, fontsize=7, framealpha=0.8)
-    ax_c.set_title('Monthly Climatology (mean ± 1 σ)', fontsize=9,
+    ax_c.set_title('Climatologie mensuelle (moyenne ± 1 σ)', fontsize=9,
                    fontweight='bold', loc='left', pad=3)
 
     # ── Diurnal cycle ─────────────────────────────────────────────────────
@@ -505,8 +523,8 @@ def _page_humidity(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
     unit_p  = '%' if has_u else 'g/m³'
     ax_d = fig.add_subplot(gs[1, 0])
     _diurnal_ax(ax_d, primary, dti, unit_p)
-    lbl = 'Relative Humidity' if has_u else 'Absolute Humidity'
-    ax_d.set_title(f'Diurnal Cycle — {lbl}', fontsize=9,
+    lbl = 'Humidité relative' if has_u else 'Humidité absolue'
+    ax_d.set_title(f'Cycle diurne — {lbl}', fontsize=9,
                    fontweight='bold', loc='left', pad=3)
 
     # ── Annual trend ──────────────────────────────────────────────────────
@@ -515,25 +533,25 @@ def _page_humidity(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
     tau, p, slope, intercept = _mann_kendall(ann.values)
     _trend_ax(ax_t, ann, p, slope, intercept, unit_p)
     _mk_box(ax_t, _mk_text(tau, p, slope, unit_p), p)
-    ax_t.set_title('Annual Mean + Trend', fontsize=9,
+    ax_t.set_title('Moyenne annuelle et tendance', fontsize=9,
                    fontweight='bold', loc='left', pad=3)
 
     # ── Records ───────────────────────────────────────────────────────────
     ax_r = fig.add_subplot(gs[2, :])
-    ax_r.set_title('Humidity Records — Top 5', fontsize=9,
+    ax_r.set_title('Records d\'humidité — Top 5', fontsize=9,
                    fontweight='bold', loc='left', pad=3)
     _records_panel(ax_r, _top5(primary, dates, 'max'), _top5(primary, dates, 'min'),
                    f'Max ({unit_p})', f'Min ({unit_p})', unit_p)
 
     pdf.savefig(fig, bbox_inches='tight')
     if sheets_dir:
-        fig.savefig(os.path.join(sheets_dir, 'factsheet_humidity.png'),
+        fig.savefig(os.path.join(sheets_dir, 'fiche_climatologique_humidite.png'),
                     dpi=150, bbox_inches='tight')
     if figs_dir:
-        save_ax(fig, ax_c, os.path.join(figs_dir, 'factsheet_humidity_monthly_climatology.png'), dpi=300)
-        save_ax(fig, ax_d, os.path.join(figs_dir, 'factsheet_humidity_diurnal_cycle.png'),       dpi=300)
-        save_ax(fig, ax_t, os.path.join(figs_dir, 'factsheet_humidity_annual_trend.png'),        dpi=300)
-        save_ax(fig, ax_r, os.path.join(figs_dir, 'factsheet_humidity_records.png'),             dpi=300)
+        save_ax(fig, ax_c, os.path.join(figs_dir, 'fiche_climatologique_humidite_climatologie_mensuelle.png'), dpi=300)
+        save_ax(fig, ax_d, os.path.join(figs_dir, 'fiche_climatologique_humidite_cycle_diurne.png'),           dpi=300)
+        save_ax(fig, ax_t, os.path.join(figs_dir, 'fiche_climatologique_humidite_tendance_annuelle.png'),      dpi=300)
+        save_ax(fig, ax_r, os.path.join(figs_dir, 'fiche_climatologique_humidite_records.png'),                dpi=300)
     plt.close(fig)
 
 
@@ -551,7 +569,7 @@ def _page_pressure(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
 
     fig = plt.figure(figsize=(8.27, 11.69))
     fig.patch.set_facecolor('white')
-    fig.suptitle("Station Pressure", fontsize=14, fontweight='bold', y=0.985)
+    fig.suptitle("Pression à la station", fontsize=14, fontweight='bold', y=0.985)
     gs = fig.add_gridspec(3, 2, height_ratios=[1.8, 1.8, 1.4],
                           hspace=0.55, wspace=0.38,
                           left=0.09, right=0.95, top=0.958, bottom=0.04)
@@ -563,23 +581,23 @@ def _page_pressure(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
     p05, p95 = g.quantile(0.05), g.quantile(0.95)
     x = np.arange(1, 13)
     ax_c.fill_between(x, p05.values, p95.values, alpha=0.10,
-                      color='#8e44ad', label='5th–95th percentile')
+                      color='#8e44ad', label='5e–95e percentile')
     ax_c.fill_between(x, mu - sd, mu + sd, alpha=0.20,
                       color='#8e44ad', label='±1 σ')
-    ax_c.plot(x, mu.values, color='#8e44ad', lw=2, marker='o', ms=4, label='Mean')
+    ax_c.plot(x, mu.values, color='#8e44ad', lw=2, marker='o', ms=4, label='Moyenne')
     ax_c.set_xticks(x)
     ax_c.set_xticklabels(_MONTH_ABBR, fontsize=8)
-    ax_c.set_ylabel('Pressure (hPa)', fontsize=9)
+    ax_c.set_ylabel('Pression (hPa)', fontsize=9)
     ax_c.tick_params(axis='y', labelsize=7)
     ax_c.legend(fontsize=7, framealpha=0.8)
     ax_c.grid(axis='y', alpha=0.20)
-    ax_c.set_title('Monthly Climatology (mean ± 1 σ  +  5–95th percentile)',
+    ax_c.set_title('Climatologie mensuelle (moyenne ± 1 σ  +  5e–95e percentile)',
                    fontsize=8, loc='left', pad=3)
 
     # ── Diurnal cycle ─────────────────────────────────────────────────────
     ax_d = fig.add_subplot(gs[1, 0])
     _diurnal_ax(ax_d, P, dti, 'hPa')
-    ax_d.set_title('Diurnal Cycle by Season', fontsize=9,
+    ax_d.set_title('Cycle diurne par saison', fontsize=9,
                    fontweight='bold', loc='left', pad=3)
 
     # ── Annual trend ──────────────────────────────────────────────────────
@@ -588,25 +606,25 @@ def _page_pressure(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
     tau, p_mk, slope, intercept = _mann_kendall(ann.values)
     _trend_ax(ax_t, ann, p_mk, slope, intercept, 'hPa')
     _mk_box(ax_t, _mk_text(tau, p_mk, slope, 'hPa'), p_mk)
-    ax_t.set_title('Annual Mean Pressure + Trend', fontsize=9,
+    ax_t.set_title('Pression moyenne annuelle et tendance', fontsize=9,
                    fontweight='bold', loc='left', pad=3)
 
     # ── Records ───────────────────────────────────────────────────────────
     ax_r = fig.add_subplot(gs[2, :])
-    ax_r.set_title('Pressure Records — Top 5', fontsize=9,
+    ax_r.set_title('Records de pression — Top 5', fontsize=9,
                    fontweight='bold', loc='left', pad=3)
     _records_panel(ax_r, _top5(P, dates, 'max'), _top5(P, dates, 'min'),
                    'Max PSTAT (hPa)', 'Min PSTAT (hPa)', 'hPa')
 
     pdf.savefig(fig, bbox_inches='tight')
     if sheets_dir:
-        fig.savefig(os.path.join(sheets_dir, 'factsheet_pressure.png'),
+        fig.savefig(os.path.join(sheets_dir, 'fiche_climatologique_pression.png'),
                     dpi=150, bbox_inches='tight')
     if figs_dir:
-        save_ax(fig, ax_c, os.path.join(figs_dir, 'factsheet_pressure_monthly_climatology.png'), dpi=300)
-        save_ax(fig, ax_d, os.path.join(figs_dir, 'factsheet_pressure_diurnal_cycle.png'),       dpi=300)
-        save_ax(fig, ax_t, os.path.join(figs_dir, 'factsheet_pressure_annual_trend.png'),        dpi=300)
-        save_ax(fig, ax_r, os.path.join(figs_dir, 'factsheet_pressure_records.png'),             dpi=300)
+        save_ax(fig, ax_c, os.path.join(figs_dir, 'fiche_climatologique_pression_climatologie_mensuelle.png'), dpi=300)
+        save_ax(fig, ax_d, os.path.join(figs_dir, 'fiche_climatologique_pression_cycle_diurne.png'),           dpi=300)
+        save_ax(fig, ax_t, os.path.join(figs_dir, 'fiche_climatologique_pression_tendance_annuelle.png'),      dpi=300)
+        save_ax(fig, ax_r, os.path.join(figs_dir, 'fiche_climatologique_pression_records.png'),                dpi=300)
     plt.close(fig)
 
 
@@ -627,7 +645,7 @@ def _page_wind(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
 
     fig = plt.figure(figsize=(8.27, 11.69))
     fig.patch.set_facecolor('white')
-    fig.suptitle("Wind Speed & Direction", fontsize=14, fontweight='bold', y=0.985)
+    fig.suptitle("Vent", fontsize=14, fontweight='bold', y=0.985)
     gs = fig.add_gridspec(3, 2, height_ratios=[2.4, 1.8, 1.4],
                           hspace=0.55, wspace=0.42,
                           left=0.07, right=0.95, top=0.958, bottom=0.04)
@@ -655,9 +673,9 @@ def _page_wind(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
     ax_box.set_xticks(range(1, 13))
     ax_box.set_xticklabels(_MONTH_ABBR, fontsize=7)
     ax_box.tick_params(axis='y', labelsize=7)
-    ax_box.set_ylabel('Wind Speed (m/s)', fontsize=8)
+    ax_box.set_ylabel('Vitesse du vent (m/s)', fontsize=8)
     ax_box.grid(axis='y', alpha=0.20)
-    ax_box.set_title('Monthly Wind Speed Distribution', fontsize=9,
+    ax_box.set_title('Distribution mensuelle de la vitesse du vent', fontsize=9,
                      fontweight='bold', loc='left', pad=3)
 
     # ── Annual mean FF + trend ────────────────────────────────────────────
@@ -666,13 +684,13 @@ def _page_wind(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
     tau, p_mk, slope, intercept = _mann_kendall(ann.values)
     _trend_ax(ax_t, ann, p_mk, slope, intercept, 'm/s')
     _mk_box(ax_t, _mk_text(tau, p_mk, slope, 'm/s'), p_mk)
-    ax_t.set_title('Annual Mean Wind Speed + Trend', fontsize=9,
+    ax_t.set_title('Vitesse moyenne annuelle du vent et tendance', fontsize=9,
                    fontweight='bold', loc='left', pad=3)
 
     # ── Records (top 5 strongest gusts with direction) ────────────────────
     ax_r = fig.add_subplot(gs[2, :])
     ax_r.axis('off')
-    ax_r.set_title('Wind Records — Top 5 Strongest Hourly Observations',
+    ax_r.set_title('Records de vent — 5 observations horaires les plus fortes',
                    fontsize=9, fontweight='bold', loc='left', pad=3)
     top_idx = FF.nlargest(5).index
     rec_rows = []
@@ -680,7 +698,7 @@ def _page_wind(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
         ff_val  = FF.loc[idx]
         dd_val  = DD.loc[idx]
         dir_str = f"{dd_val:.0f}°" if not np.isnan(dd_val) else '–'
-        date_str = dates.loc[idx].strftime('%Y-%m-%d %Hh')
+        date_str = dates.loc[idx].strftime('%d/%m/%Y %Hh')
         rec_rows.append([str(rank), f"{ff_val:.1f}", dir_str, date_str])
     if rec_rows:
         t = ax_r.table(cellText=rec_rows,
@@ -690,13 +708,13 @@ def _page_wind(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
 
     pdf.savefig(fig, bbox_inches='tight')
     if sheets_dir:
-        fig.savefig(os.path.join(sheets_dir, 'factsheet_wind.png'),
+        fig.savefig(os.path.join(sheets_dir, 'fiche_climatologique_vent.png'),
                     dpi=150, bbox_inches='tight')
     if figs_dir:
-        save_ax(fig, ax_rose, os.path.join(figs_dir, 'factsheet_wind_rose.png'),          dpi=300)
-        save_ax(fig, ax_box,  os.path.join(figs_dir, 'factsheet_wind_monthly_boxplot.png'), dpi=300)
-        save_ax(fig, ax_t,    os.path.join(figs_dir, 'factsheet_wind_annual_trend.png'),   dpi=300)
-        save_ax(fig, ax_r,    os.path.join(figs_dir, 'factsheet_wind_records.png'),        dpi=300)
+        save_ax(fig, ax_rose, os.path.join(figs_dir, 'fiche_climatologique_vent_rose.png'),               dpi=300)
+        save_ax(fig, ax_box,  os.path.join(figs_dir, 'fiche_climatologique_vent_boxplot_mensuel.png'),    dpi=300)
+        save_ax(fig, ax_t,    os.path.join(figs_dir, 'fiche_climatologique_vent_tendance_annuelle.png'), dpi=300)
+        save_ax(fig, ax_r,    os.path.join(figs_dir, 'fiche_climatologique_vent_records.png'),           dpi=300)
     plt.close(fig)
 
 
@@ -709,14 +727,15 @@ def _page_radiation(pdf: PdfPages, df: pd.DataFrame,
                     sheets_dir: Optional[str] = None,
                     figs_dir: Optional[str] = None) -> None:
     rad_vars = {v: l for v, l in [('GLO', 'Global'), ('DIR', 'Direct'),
-                                   ('DIF', 'Diffuse'), ('INFRAR', 'Infrared')]
+                                   ('DIF', 'Diffus'), ('INFRAR', 'Infrarouge')]
                 if v in df.columns and df[v].notna().any()}
     if not rad_vars:
         return
 
     fig = plt.figure(figsize=(8.27, 11.69))
     fig.patch.set_facecolor('white')
-    fig.suptitle("Solar & Thermal Radiation", fontsize=14, fontweight='bold', y=0.985)
+    fig.suptitle("Rayonnements solaire et thermique", fontsize=14,
+                 fontweight='bold', y=0.985)
     gs = fig.add_gridspec(3, 1, height_ratios=[1.6, 2.0, 1.6],
                           hspace=0.50,
                           left=0.09, right=0.93, top=0.958, bottom=0.05)
@@ -732,16 +751,16 @@ def _page_radiation(pdf: PdfPages, df: pd.DataFrame,
         p90 = g.quantile(0.90)
         c   = _RAD_COLORS[var]
         ax_c.plot(x, mu.values,  color=c, lw=2,   marker='o', ms=3.5,
-                  label=f'{label} – mean')
+                  label=f'{label} – moyenne')
         ax_c.plot(x, p90.values, color=c, lw=1.2, ls=':',     alpha=0.65,
                   label=f'{label} – p90')
     ax_c.set_xticks(x)
     ax_c.set_xticklabels(_MONTH_ABBR, fontsize=8)
-    ax_c.set_ylabel('Radiation (W/m²)', fontsize=9)
+    ax_c.set_ylabel('Rayonnement (W/m²)', fontsize=9)
     ax_c.tick_params(axis='y', labelsize=7)
     ax_c.legend(fontsize=6.5, ncol=2, framealpha=0.8)
     ax_c.grid(axis='y', alpha=0.20)
-    ax_c.set_title('Monthly Climatology (mean — p90 dotted)',
+    ax_c.set_title('Climatologie mensuelle (moyenne — p90 en pointillés)',
                    fontsize=8, loc='left', pad=3)
 
     # ── Diurnal heatmap (month × hour) ────────────────────────────────────
@@ -764,9 +783,9 @@ def _page_radiation(pdf: PdfPages, df: pd.DataFrame,
     ax_hm.set_xticklabels([f'{h:02d}h' for h in range(0, 24, 2)], fontsize=7)
     ax_hm.set_yticks(range(1, 13))
     ax_hm.set_yticklabels(_MONTH_ABBR, fontsize=7)
-    ax_hm.set_xlabel('Hour (UTC)', fontsize=8)
+    ax_hm.set_xlabel('Heure (UTC)', fontsize=8)
     ax_hm.set_title(
-        f'Mean Diurnal Cycle by Month — {rad_vars[best]} Radiation (W/m²)',
+        f'Cycle diurne moyen par mois — Rayonnement {rad_vars[best]} (W/m²)',
         fontsize=9, fontweight='bold', loc='left', pad=3)
 
     # ── Annual mean trend ─────────────────────────────────────────────────
@@ -775,17 +794,17 @@ def _page_radiation(pdf: PdfPages, df: pd.DataFrame,
     tau, p_mk, slope, intercept = _mann_kendall(ann.values)
     _trend_ax(ax_t, ann, p_mk, slope, intercept, 'W/m²')
     _mk_box(ax_t, _mk_text(tau, p_mk, slope, 'W/m²'), p_mk)
-    ax_t.set_title(f'Annual Mean {rad_vars[best]} Radiation + Trend',
+    ax_t.set_title(f'Rayonnement {rad_vars[best]} moyen annuel et tendance',
                    fontsize=9, fontweight='bold', loc='left', pad=3)
 
     pdf.savefig(fig, bbox_inches='tight')
     if sheets_dir:
-        fig.savefig(os.path.join(sheets_dir, 'factsheet_radiation.png'),
+        fig.savefig(os.path.join(sheets_dir, 'fiche_climatologique_rayonnement.png'),
                     dpi=150, bbox_inches='tight')
     if figs_dir:
-        save_ax(fig, ax_c,  os.path.join(figs_dir, 'factsheet_radiation_monthly_climatology.png'), dpi=300)
-        save_ax(fig, ax_hm, os.path.join(figs_dir, 'factsheet_radiation_diurnal_heatmap.png'),     dpi=300)
-        save_ax(fig, ax_t,  os.path.join(figs_dir, 'factsheet_radiation_annual_trend.png'),        dpi=300)
+        save_ax(fig, ax_c,  os.path.join(figs_dir, 'fiche_climatologique_rayonnement_climatologie_mensuelle.png'), dpi=300)
+        save_ax(fig, ax_hm, os.path.join(figs_dir, 'fiche_climatologique_rayonnement_heatmap_diurne.png'),         dpi=300)
+        save_ax(fig, ax_t,  os.path.join(figs_dir, 'fiche_climatologique_rayonnement_tendance_annuelle.png'),      dpi=300)
     plt.close(fig)
 
 
@@ -803,7 +822,7 @@ def _page_precipitation(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
 
     fig = plt.figure(figsize=(8.27, 11.69))
     fig.patch.set_facecolor('white')
-    fig.suptitle("Precipitation", fontsize=14, fontweight='bold', y=0.985)
+    fig.suptitle("Précipitations", fontsize=14, fontweight='bold', y=0.985)
     gs = fig.add_gridspec(3, 1, height_ratios=[1.8, 1.8, 1.4],
                           hspace=0.55,
                           left=0.10, right=0.95, top=0.958, bottom=0.05)
@@ -820,18 +839,18 @@ def _page_precipitation(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
     p75_m = clim.quantile(0.75)
     x     = np.arange(1, 13)
     ax_c.bar(x, mu_m.values, color='#2980b9', edgecolor='white',
-             linewidth=0.5, alpha=0.85, label='Mean monthly total')
+             linewidth=0.5, alpha=0.85, label='Cumul mensuel moyen')
     ax_c.errorbar(x, mu_m.values, yerr=sd_m.values, fmt='none',
                   color='#1a5276', capsize=4, lw=1.2, label='±1 σ')
     ax_c.plot(x, p75_m.values, color='#e74c3c', lw=1.5, ls='--',
-              marker='o', ms=3.5, label='75th percentile')
+              marker='o', ms=3.5, label='75e percentile')
     ax_c.set_xticks(x)
     ax_c.set_xticklabels(_MONTH_ABBR, fontsize=8)
-    ax_c.set_ylabel('Precipitation (mm/month)', fontsize=9)
+    ax_c.set_ylabel('Précipitations (mm/mois)', fontsize=9)
     ax_c.tick_params(axis='y', labelsize=7)
     ax_c.legend(fontsize=7, framealpha=0.8)
     ax_c.grid(axis='y', alpha=0.20)
-    ax_c.set_title('Monthly Climatological Precipitation (mean ± 1 σ)',
+    ax_c.set_title('Climatologie mensuelle des précipitations (moyenne ± 1 σ)',
                    fontsize=8, loc='left', pad=3)
 
     # ── Annual total + trend ──────────────────────────────────────────────
@@ -840,31 +859,31 @@ def _page_precipitation(pdf: PdfPages, df: pd.DataFrame, dates: pd.Series,
     tau, p_mk, slope, intercept = _mann_kendall(ann.values)
     _trend_ax(ax_t, ann, p_mk, slope, intercept, 'mm')
     _mk_box(ax_t, _mk_text(tau, p_mk, slope, 'mm'), p_mk)
-    ax_t.set_title('Annual Total Precipitation + Trend',
+    ax_t.set_title('Cumul annuel des précipitations et tendance',
                    fontsize=9, fontweight='bold', loc='left', pad=3)
 
     # ── Extreme events table ──────────────────────────────────────────────
     ax_r = fig.add_subplot(gs[2])
     ax_r.axis('off')
-    ax_r.set_title('Top 5 Hourly Rainfall Events', fontsize=9,
+    ax_r.set_title('5 plus fortes précipitations horaires', fontsize=9,
                    fontweight='bold', loc='left', pad=3)
     rec  = _top5(RR, dates, 'max')
     rows = [[str(r.Rank), f"{r.Value:.1f} mm", r.Date]
             for r in rec.itertuples()] if not rec.empty else []
     if rows:
         t = ax_r.table(cellText=rows,
-                       colLabels=['#', 'Hourly RR (mm)', 'Date'],
+                       colLabels=['#', 'Précipitations horaires (mm)', 'Date'],
                        bbox=[0.10, 0, 0.80, 1], cellLoc='center')
         _style_table(t, header_color='#2980b9')
 
     pdf.savefig(fig, bbox_inches='tight')
     if sheets_dir:
-        fig.savefig(os.path.join(sheets_dir, 'factsheet_precipitation.png'),
+        fig.savefig(os.path.join(sheets_dir, 'fiche_climatologique_precipitations.png'),
                     dpi=150, bbox_inches='tight')
     if figs_dir:
-        save_ax(fig, ax_c, os.path.join(figs_dir, 'factsheet_precipitation_monthly_climatology.png'), dpi=300)
-        save_ax(fig, ax_t, os.path.join(figs_dir, 'factsheet_precipitation_annual_trend.png'),        dpi=300)
-        save_ax(fig, ax_r, os.path.join(figs_dir, 'factsheet_precipitation_records.png'),             dpi=300)
+        save_ax(fig, ax_c, os.path.join(figs_dir, 'fiche_climatologique_precipitations_climatologie_mensuelle.png'), dpi=300)
+        save_ax(fig, ax_t, os.path.join(figs_dir, 'fiche_climatologique_precipitations_tendance_annuelle.png'),      dpi=300)
+        save_ax(fig, ax_r, os.path.join(figs_dir, 'fiche_climatologique_precipitations_records.png'),                dpi=300)
     plt.close(fig)
 
 
@@ -882,7 +901,7 @@ def _page_cloudcover(pdf: PdfPages, df: pd.DataFrame,
 
     fig = plt.figure(figsize=(8.27, 11.69))
     fig.patch.set_facecolor('white')
-    fig.suptitle("Cloud Cover", fontsize=14, fontweight='bold', y=0.985)
+    fig.suptitle("Nébulosité", fontsize=14, fontweight='bold', y=0.985)
     gs = fig.add_gridspec(2, 1, height_ratios=[2.2, 1.8],
                           hspace=0.50,
                           left=0.09, right=0.95, top=0.958, bottom=0.06)
@@ -909,41 +928,41 @@ def _page_cloudcover(pdf: PdfPages, df: pd.DataFrame,
             continue
         vals_ = np.array([pivot_pct.loc[m, octa] if m in pivot_pct.index else 0.0
                           for m in x])
-        lbl = f'{octa} okta'
+        lbl = f'{octa} octa'
         if octa == 0:
-            lbl += ' (clear)'
+            lbl += ' (ciel clair)'
         elif octa == 8:
-            lbl += ' (overcast)'
+            lbl += ' (ciel couvert)'
         ax_c.bar(x, vals_, bottom=bottom_, color=cmap_n(octa / 8),
                  edgecolor='white', linewidth=0.3, label=lbl)
         bottom_ += vals_
 
     ax_c.set_xticks(x)
     ax_c.set_xticklabels(_MONTH_ABBR, fontsize=8)
-    ax_c.set_ylabel('Frequency (%)', fontsize=9)
+    ax_c.set_ylabel('Fréquence (%)', fontsize=9)
     ax_c.set_ylim(0, 100)
     ax_c.tick_params(axis='y', labelsize=7)
     ax_c.legend(fontsize=6, ncol=5, loc='upper right', framealpha=0.8)
     ax_c.grid(axis='y', alpha=0.15)
-    ax_c.set_title('Monthly Cloud Cover Frequency by Okta Class',
+    ax_c.set_title('Fréquence mensuelle de la nébulosité par classe d\'octas',
                    fontsize=9, fontweight='bold', loc='left', pad=3)
 
     # ── Annual mean + trend ───────────────────────────────────────────────
     ax_t = fig.add_subplot(gs[1])
     ann  = _annual_agg(N, dti, 'mean')
     tau, p_mk, slope, intercept = _mann_kendall(ann.values)
-    _trend_ax(ax_t, ann, p_mk, slope, intercept, 'oktas')
-    _mk_box(ax_t, _mk_text(tau, p_mk, slope, 'oktas'), p_mk)
-    ax_t.set_title('Annual Mean Cloud Cover + Trend', fontsize=9,
+    _trend_ax(ax_t, ann, p_mk, slope, intercept, 'octas')
+    _mk_box(ax_t, _mk_text(tau, p_mk, slope, 'octas'), p_mk)
+    ax_t.set_title('Nébulosité moyenne annuelle et tendance', fontsize=9,
                    fontweight='bold', loc='left', pad=3)
 
     pdf.savefig(fig, bbox_inches='tight')
     if sheets_dir:
-        fig.savefig(os.path.join(sheets_dir, 'factsheet_cloudcover.png'),
+        fig.savefig(os.path.join(sheets_dir, 'fiche_climatologique_nebulosite.png'),
                     dpi=150, bbox_inches='tight')
     if figs_dir:
-        save_ax(fig, ax_c, os.path.join(figs_dir, 'factsheet_cloudcover_monthly_frequency.png'), dpi=300)
-        save_ax(fig, ax_t, os.path.join(figs_dir, 'factsheet_cloudcover_annual_trend.png'),      dpi=300)
+        save_ax(fig, ax_c, os.path.join(figs_dir, 'fiche_climatologique_nebulosite_frequence_mensuelle.png'), dpi=300)
+        save_ax(fig, ax_t, os.path.join(figs_dir, 'fiche_climatologique_nebulosite_tendance_annuelle.png'),   dpi=300)
     plt.close(fig)
 
 
@@ -971,7 +990,7 @@ def _page_thresholds(pdf: PdfPages, df: pd.DataFrame,
     fig, axes = plt.subplots(n, 1, figsize=(8.27, 11.69),
                              gridspec_kw={'hspace': 0.60})
     fig.patch.set_facecolor('white')
-    fig.suptitle('Threshold Exceedance Statistics', fontsize=14,
+    fig.suptitle('Dépassements de seuils horaires', fontsize=14,
                  fontweight='bold', y=0.997)
     if n == 1:
         axes = [axes]
@@ -986,19 +1005,19 @@ def _page_thresholds(pdf: PdfPages, df: pd.DataFrame,
                     color=c, lw=2.0, ls='--', zorder=4)
         _mk_box(ax, _mk_text(tau, p, slope, unit), p)
         ax.set_title(label, fontsize=9, fontweight='bold', loc='left')
-        ax.set_ylabel('Hours / year', fontsize=8)
+        ax.set_ylabel('Heures / an', fontsize=8)
         ax.tick_params(labelsize=7)
         ax.grid(axis='y', alpha=0.25)
         ax.set_axisbelow(True)
 
     pdf.savefig(fig, bbox_inches='tight')
     if sheets_dir:
-        fig.savefig(os.path.join(sheets_dir, 'factsheet_thresholds.png'),
+        fig.savefig(os.path.join(sheets_dir, 'fiche_climatologique_seuils.png'),
                     dpi=150, bbox_inches='tight')
     if figs_dir:
         for ax, (lbl, *_) in zip(axes, active):
             slug = label_slug(lbl)
-            save_ax(fig, ax, os.path.join(figs_dir, f'factsheet_threshold_{slug}.png'), dpi=300)
+            save_ax(fig, ax, os.path.join(figs_dir, f'fiche_climatologique_seuil_{slug}.png'), dpi=300)
     plt.close(fig)
 
 
@@ -1034,15 +1053,16 @@ def generate_factsheet_pdf(dataset_manager, station_info: pd.DataFrame,
     n_years = (dti.max() - dti.min()).days / 365.25
     if n_years < MIN_YEARS_WARNING:
         logger.warning(
-            "Factsheet — only %.0f years of data. "
-            "Climatological statistics may not be representative.", n_years)
+            "Fiche climatologique — seulement %.0f années de données. "
+            "Les statistiques climatologiques peuvent ne pas être représentatives.",
+            n_years)
 
     os.makedirs(output_dir, exist_ok=True)
     sheets_dir = os.path.join(output_dir, 'sheets')
     figs_dir   = os.path.join(output_dir, 'figs')
     os.makedirs(sheets_dir, exist_ok=True)
     os.makedirs(figs_dir,   exist_ok=True)
-    out_path = os.path.join(output_dir, 'factsheet.pdf')
+    out_path = os.path.join(output_dir, 'fiche_climatologique.pdf')
 
     with PdfPages(out_path) as pdf:
         _cover_page(pdf, df, station_info, n_years, dti, sheets_dir)
@@ -1055,5 +1075,5 @@ def generate_factsheet_pdf(dataset_manager, station_info: pd.DataFrame,
         _page_cloudcover(pdf, df, dti, sheets_dir, figs_dir)
         _page_thresholds(pdf, df, dti, sheets_dir, figs_dir)
 
-    logger.info("Factsheet saved: %s", out_path)
+    logger.info("Fiche climatologique enregistrée : %s", out_path)
     return out_path
