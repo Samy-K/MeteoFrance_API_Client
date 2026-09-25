@@ -13,8 +13,8 @@ MISSING, ABSURD, JUMP, PLATEAU, CONTEXTUAL
 ```
 
 Les **libellés français** interviennent uniquement dans la couche de
-restitution (export CSV utilisateur, rapport PDF de contrôle qualité),
-via `src/localization.py`.
+restitution (export CSV utilisateur, rapports PDF), via
+`src/localization.py` et les modules de restitution associés.
 
 ```text
 codes internes stables  ≠  libellés de restitution français
@@ -40,6 +40,7 @@ codes internes stables  ≠  libellés de restitution français
 | PR-2 | Moteur journalier canonique (`aggregate_daily`) |
 | PR-3 | Export journalier français (`DONNEES_JOURNALIERES_*`) |
 | PR-4 | Rapport de contrôle qualité français (`controle_qualite.pdf`) |
+| PR-5 | Fiche climatologique française (`fiche_climatologique.pdf`) |
 
 ## Export CSV horaire (PR-1)
 
@@ -78,6 +79,25 @@ codes internes stables  ≠  libellés de restitution français
 - Noms PNG : `controle_qualite_couverture.png`,
   `controle_qualite_<VAR>.png`, etc. (suffixe technique = code variable)
 
+## Fiche climatologique (PR-5)
+
+- Fichier : `fiche_climatologique.pdf` (anciennement `factsheet.pdf`)
+- Fonction inchangée : `generate_factsheet_pdf(...)`
+- Dataset source : observations horaires UTC (dataset horaire canonique)
+- **CSV principal = journalier** ; **fiche climatologique = analyses
+  multi-échelles à partir des observations horaires**
+- Certaines analyses sont intrinsèquement horaires (cycle diurne, rose des
+  vents, heatmap rayonnement, records horaires, dépassements de seuils)
+- Les métriques horaires restent explicitement libellées en **heures**
+  (jamais renommées en jours sans changer le calcul)
+- Réutilise `VARIABLE_LABELS_FR` et `STATION_METADATA_LABELS_FR` pour les
+  libellés partagés ; titres propres à la fiche restent dans
+  `data_facts_report.py`
+- Seuils, resampling, Mann-Kendall, Theil-Sen, rose des vents : inchangés
+- Noms PNG : `fiche_climatologique_couverture.png`,
+  `fiche_climatologique_temperature.png`, etc. (ASCII : `humidite`,
+  `precipitations`, `nebulosite`)
+
 ## Rôles des fichiers
 
 | Fichier | Rôle |
@@ -85,3 +105,4 @@ codes internes stables  ≠  libellés de restitution français
 | `DONNEES_JOURNALIERES_*` | Restitution principale destinée à l’utilisateur |
 | `DONNEES_HORAIRES_*` | Détail horaire / contrôle qualité / traçabilité |
 | `controle_qualite.pdf` | Rapport de contrôle qualité (présentation française) |
+| `fiche_climatologique.pdf` | Fiche climatologique multi-pages (analyses à partir de l’horaire UTC) |

@@ -88,11 +88,11 @@ class ResultsWidget(QWidget):
         btn_lay = QHBoxLayout(btn_box)
 
         self._btn_qc       = QPushButton("Open controle_qualite.pdf")
-        self._btn_factsheet = QPushButton("Open factsheet.pdf")
+        self._btn_factsheet = QPushButton("Open fiche_climatologique.pdf")
         self._btn_folder    = QPushButton("Open output folder")
 
         self._btn_qc.clicked.connect(lambda: self._open_pdf("controle_qualite.pdf"))
-        self._btn_factsheet.clicked.connect(lambda: self._open_pdf("factsheet.pdf"))
+        self._btn_factsheet.clicked.connect(lambda: self._open_pdf("fiche_climatologique.pdf"))
         self._btn_folder.clicked.connect(self._open_folder)
 
         for btn in (self._btn_qc, self._btn_factsheet, self._btn_folder):
@@ -183,7 +183,7 @@ class ResultsWidget(QWidget):
             os.path.exists(os.path.join(output_dir, "controle_qualite.pdf"))
         )
         self._btn_factsheet.setEnabled(
-            os.path.exists(os.path.join(output_dir, "factsheet.pdf"))
+            os.path.exists(os.path.join(output_dir, "fiche_climatologique.pdf"))
         )
         self._btn_folder.setEnabled(os.path.isdir(output_dir))
 

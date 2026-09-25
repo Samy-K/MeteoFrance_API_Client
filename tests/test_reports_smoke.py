@@ -35,5 +35,6 @@ def test_generate_factsheet_pdf_smoke(
         subset_manager, station_info, output_dir=str(tmp_path)
     )
     assert out
-    assert (tmp_path / "factsheet.pdf").is_file()
-    assert Path(out).resolve() == (tmp_path / "factsheet.pdf").resolve()
+    assert (tmp_path / "fiche_climatologique.pdf").is_file()
+    assert not (tmp_path / "factsheet.pdf").exists()
+    assert Path(out).resolve() == (tmp_path / "fiche_climatologique.pdf").resolve()
