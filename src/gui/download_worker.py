@@ -85,7 +85,7 @@ class DownloadWorker(QThread):
             else:
                 self._run_isd()
         except Exception as exc:
-            logger.error("Pipeline error: %s", exc, exc_info=True)
+            logger.error("Erreur du pipeline : %s", exc, exc_info=True)
             self.error.emit(str(exc))
 
     # ------------------------------------------------------------------
@@ -148,7 +148,10 @@ class DownloadWorker(QThread):
             self.station, self.start_year, self.end_year
         )
         if not order_ids:
-            self.error.emit("No orders could be placed. Check your API credentials.")
+            self.error.emit(
+                "Aucune commande n’a pu être passée. "
+                "Vérifiez vos identifiants API."
+            )
             return
 
         client.download_command_file(order_ids)
@@ -159,9 +162,12 @@ class DownloadWorker(QThread):
         ]
         missing = [oid for oid in order_ids if oid not in downloaded]
         if missing:
-            logger.warning("%d file(s) skipped (download failed): %s", len(missing), missing)
+            logger.warning(
+                "%d fichier(s) ignoré(s) (échec du téléchargement) : %s",
+                len(missing), missing,
+            )
         if not downloaded:
-            self.error.emit("No CSV files were downloaded.")
+            self.error.emit("Aucun fichier CSV n’a pu être téléchargé.")
             return
 
         dataset    = DatasetManager.from_csv(downloaded).create_subset()

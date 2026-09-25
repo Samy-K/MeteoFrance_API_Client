@@ -28,7 +28,7 @@ def main() -> None:
     logging.basicConfig(level=logging.INFO)
 
     app = QApplication(sys.argv)
-    app.setApplicationName("MeteoFrance API Client")
+    app.setApplicationName("Client de données météorologiques")
     app.setApplicationVersion("2026")
 
     window = MainWindow()

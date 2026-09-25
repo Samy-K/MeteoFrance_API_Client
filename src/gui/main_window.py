@@ -64,6 +64,24 @@ class _LogSignalRelay(QObject):
     record = _Signal(str, int)
 
 
+class _FrenchLevelFormatter(logging.Formatter):
+    """Formatter that displays French level names without changing log levels."""
+
+    _LEVEL_NAMES_FR = {
+        'WARNING': 'AVERTISSEMENT',
+        'ERROR': 'ERREUR',
+        'CRITICAL': 'CRITIQUE',
+    }
+
+    def format(self, record: logging.LogRecord) -> str:
+        original = record.levelname
+        record.levelname = self._LEVEL_NAMES_FR.get(original, original)
+        try:
+            return super().format(record)
+        finally:
+            record.levelname = original
+
+
 class QtLogHandler(logging.Handler):
     """logging.Handler that appends coloured records to a QTextEdit.
 
@@ -88,8 +106,10 @@ class QtLogHandler(logging.Handler):
         self._widget  = text_widget
         self._relay   = _LogSignalRelay()
         self._relay.record.connect(self._append)
-        formatter = logging.Formatter('%(asctime)s [%(levelname)s] %(message)s',
-                                      datefmt='%H:%M:%S')
+        formatter = _FrenchLevelFormatter(
+            '%(asctime)s [%(levelname)s] %(message)s',
+            datefmt='%H:%M:%S',
+        )
         self.setFormatter(formatter)
 
     def emit(self, record: logging.LogRecord) -> None:
@@ -133,7 +153,7 @@ class ApiConfigDialog(QDialog):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWindowTitle("Météo-France API Configuration")
+        self.setWindowTitle("Configuration de l’API Météo-France")
         self.setMinimumWidth(480)
         self._build_ui()
         self._load()
@@ -145,18 +165,21 @@ class ApiConfigDialog(QDialog):
         self._app_id = QLineEdit()
         self._token  = QLineEdit()
         self._server = QLineEdit()
-        self._app_id.setPlaceholderText("Base-64 OAuth2 client credentials")
-        self._token.setPlaceholderText("Static API token")
+        self._app_id.setPlaceholderText(
+            "Identifiants client OAuth2 encodés en Base64"
+        )
+        self._token.setPlaceholderText("Jeton API statique")
         self._server.setText("https://public-api.meteofrance.fr/public/DPClim/v1")
 
-        form.addRow("APPLICATION_ID:", self._app_id)
-        form.addRow("TOKEN:", self._token)
-        form.addRow("DATA_SERVER:", self._server)
+        form.addRow("Identifiant d’application (APPLICATION_ID) :", self._app_id)
+        form.addRow("Jeton API (TOKEN) :", self._token)
+        form.addRow("Serveur de données (DATA_SERVER) :", self._server)
         layout.addLayout(form)
 
         note = QLabel(
-            "Provide at least one of APPLICATION_ID or TOKEN.\n"
-            "Credentials are saved to API_config.txt (not committed to git)."
+            "Renseignez au moins APPLICATION_ID ou TOKEN.\n"
+            "Les identifiants sont enregistrés dans API_config.txt\n"
+            "(fichier non versionné par Git)."
         )
         note.setWordWrap(True)
         note.setStyleSheet("color: grey; font-size: 11px;")
@@ -166,6 +189,12 @@ class ApiConfigDialog(QDialog):
             QDialogButtonBox.StandardButton.Save
             | QDialogButtonBox.StandardButton.Cancel
         )
+        save_btn = buttons.button(QDialogButtonBox.StandardButton.Save)
+        cancel_btn = buttons.button(QDialogButtonBox.StandardButton.Cancel)
+        if save_btn is not None:
+            save_btn.setText("Enregistrer")
+        if cancel_btn is not None:
+            cancel_btn.setText("Annuler")
         buttons.accepted.connect(self._save)
         buttons.rejected.connect(self.reject)
         layout.addWidget(buttons)
@@ -192,7 +221,9 @@ class ApiConfigDialog(QDialog):
         }
         with open(self._CONFIG_FILE, 'w') as fh:
             cfg.write(fh)
-        logger.info("API credentials saved to %s.", self._CONFIG_FILE)
+        logger.info(
+            "Identifiants API enregistrés dans %s.", self._CONFIG_FILE
+        )
         self.accept()
 
     def get_config(self) -> dict:
@@ -222,7 +253,7 @@ class MainWindow(QMainWindow):
 
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("MeteoFrance API Client")
+        self.setWindowTitle("Client de données météorologiques")
         self.resize(1280, 800)
 
         self._worker         = None           # active DownloadWorker, if any
@@ -260,14 +291,14 @@ class MainWindow(QMainWindow):
         lay.setSpacing(8)
 
         # Source selection + API config button
-        src_box = QGroupBox("Data source")
+        src_box = QGroupBox("Source de données")
         src_lay = QHBoxLayout(src_box)
         self._src_combo = QComboBox()
         self._src_combo.addItems(["Météo-France (DPClim)", "NOAA ISD-Lite"])
         self._src_combo.currentIndexChanged.connect(self._on_source_changed)
         src_lay.addWidget(self._src_combo, stretch=1)
 
-        self._btn_api_cfg = QPushButton("Configure API…")
+        self._btn_api_cfg = QPushButton("Configurer l’API…")
         self._btn_api_cfg.clicked.connect(self._open_api_config)
         src_lay.addWidget(self._btn_api_cfg)
         lay.addWidget(src_box)
@@ -278,7 +309,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(self._station_selector)
 
         # Selected station info banner
-        self._selected_label = QLabel("No station selected.")
+        self._selected_label = QLabel("Aucune station sélectionnée.")
         self._selected_label.setWordWrap(True)
         self._selected_label.setStyleSheet(
             "background: #1e3a1e; color: #8bc18b; padding: 6px; border-radius: 4px;"
@@ -286,7 +317,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(self._selected_label)
 
         # Year range
-        year_box = QGroupBox("Year range")
+        year_box = QGroupBox("Période")
         year_lay = QFormLayout(year_box)
         self._spin_start = QSpinBox()
         self._spin_end   = QSpinBox()
@@ -294,12 +325,12 @@ class MainWindow(QMainWindow):
             spin.setRange(1900, 2100)
             spin.setValue(2020)
         self._spin_end.setValue(2024)
-        year_lay.addRow("Start year:", self._spin_start)
-        year_lay.addRow("End year:",   self._spin_end)
+        year_lay.addRow("Année de début :", self._spin_start)
+        year_lay.addRow("Année de fin :",   self._spin_end)
         lay.addWidget(year_box)
 
         # Download button
-        self._btn_download = QPushButton("Download && generate reports")
+        self._btn_download = QPushButton("Télécharger et générer les rapports")
         self._btn_download.setEnabled(False)
         self._btn_download.setStyleSheet(
             "QPushButton { background: #1f6feb; color: white; font-weight: bold;"
@@ -328,7 +359,7 @@ class MainWindow(QMainWindow):
         lay.setSpacing(6)
 
         # Activity log
-        log_box = QGroupBox("Activity log")
+        log_box = QGroupBox("Journal d’activité")
         log_lay = QVBoxLayout(log_box)
         self._log_text = QTextEdit()
         self._log_text.setReadOnly(True)
@@ -340,14 +371,14 @@ class MainWindow(QMainWindow):
         self._log_text.setMinimumHeight(180)
         log_lay.addWidget(self._log_text)
 
-        btn_clear = QPushButton("Clear log")
-        btn_clear.setFixedWidth(90)
+        btn_clear = QPushButton("Effacer le journal")
+        btn_clear.setFixedWidth(130)
         btn_clear.clicked.connect(self._log_text.clear)
         log_lay.addWidget(btn_clear, alignment=Qt.AlignmentFlag.AlignRight)
         lay.addWidget(log_box, stretch=1)
 
         # Results panel (hidden until a download completes)
-        results_box = QGroupBox("Results")
+        results_box = QGroupBox("Résultats")
         results_lay = QVBoxLayout(results_box)
         self._results_widget = ResultsWidget()
         results_lay.addWidget(self._results_widget)
@@ -363,9 +394,9 @@ class MainWindow(QMainWindow):
 
     def _install_log_handler(self) -> None:
         """Attach the Qt log handler to the root logger."""
-        handler = QtLogHandler(self._log_text)
-        handler.setLevel(logging.DEBUG)
-        logging.getLogger().addHandler(handler)
+        self._qt_log_handler = QtLogHandler(self._log_text)
+        self._qt_log_handler.setLevel(logging.DEBUG)
+        logging.getLogger().addHandler(self._qt_log_handler)
 
     # ------------------------------------------------------------------
     # Event handlers
@@ -378,7 +409,7 @@ class MainWindow(QMainWindow):
         self._station = None
         self._station_info = None
         self._btn_download.setEnabled(False)
-        self._selected_label.setText("No station selected.")
+        self._selected_label.setText("Aucune station sélectionnée.")
 
         if source == 'mf':
             client = self._build_mf_client()
@@ -425,8 +456,9 @@ class MainWindow(QMainWindow):
 
         if not token and not app_id:
             logger.warning(
-                "No API credentials found. "
-                "Use 'Configure API…' to enter your Météo-France credentials."
+                "Aucun identifiant API trouvé. "
+                "Utilisez « Configurer l’API… » pour saisir vos identifiants "
+                "Météo-France."
             )
             return None
 
@@ -435,7 +467,9 @@ class MainWindow(QMainWindow):
                           application_id=app_id or None,
                           base_url=server or None)
         except Exception as exc:
-            logger.error("Failed to initialise MF client: %s", exc)
+            logger.error(
+                "Échec de l’initialisation du client Météo-France : %s", exc
+            )
             return None
 
     def _on_station_selected(self, station, station_info: pd.DataFrame, source: str = '') -> None:
@@ -479,7 +513,7 @@ class MainWindow(QMainWindow):
         date_debut_raw = row.get('DateDebut', '')
         date_fin_raw   = row.get('DateFin',   '')
         date_debut = str(date_debut_raw)[:10] if pd.notna(date_debut_raw) else '—'
-        date_fin   = str(date_fin_raw)[:10]   if pd.notna(date_fin_raw)   else 'present'
+        date_fin   = str(date_fin_raw)[:10]   if pd.notna(date_fin_raw)   else 'en cours'
 
         source_label = self._src_combo.currentText()
 
@@ -489,16 +523,16 @@ class MainWindow(QMainWindow):
             f'<b style="color:#8bc18b">{name}</b>'
             f'&nbsp;&nbsp;<span style="color:#6e8c6e">({sid})</span>'
             f'<br/>'
-            f'<span style="color:#6e8c6e">lat</span>&nbsp;{lat}'
+            f'<span style="color:#6e8c6e">Lat.</span>&nbsp;{lat}'
             f'{sep}'
-            f'<span style="color:#6e8c6e">lon</span>&nbsp;{lon}'
+            f'<span style="color:#6e8c6e">Lon.</span>&nbsp;{lon}'
             f'{sep}'
-            f'<span style="color:#6e8c6e">alt</span>&nbsp;{alt}'
+            f'<span style="color:#6e8c6e">Alt.</span>&nbsp;{alt}'
             f'<br/>'
-            f'<span style="color:#6e8c6e">Period:</span>&nbsp;'
+            f'<span style="color:#6e8c6e">Période :</span>&nbsp;'
             f'{date_debut}&nbsp;&ndash;&nbsp;{date_fin}'
             f'{sep}'
-            f'<span style="color:#6e8c6e">Source:</span>&nbsp;{source_label}'
+            f'<span style="color:#6e8c6e">Source :</span>&nbsp;{source_label}'
         )
         self._selected_label.setTextFormat(Qt.TextFormat.RichText)
         self._btn_download.setEnabled(True)
@@ -516,31 +550,39 @@ class MainWindow(QMainWindow):
         self._spin_end.setValue(min(2100, y_end if y_end > 1900 else 2024))
 
         logger.info(
-            "Station selected — %s (%s)  lat %s  lon %s  %s – %s  [%s]",
+            "Station sélectionnée — %s (%s)  Lat. %s  Lon. %s  %s – %s  [%s]",
             name, sid, lat, lon, date_debut, date_fin, source_label,
         )
 
     def _start_download(self) -> None:
         """Validate inputs and launch the DownloadWorker."""
         if self._station is None or self._station_info is None:
-            QMessageBox.warning(self, "No station", "Please select a station first.")
+            QMessageBox.warning(
+                self,
+                "Aucune station",
+                "Sélectionnez d’abord une station.",
+            )
             return
 
         start = self._spin_start.value()
         end   = self._spin_end.value()
         if end < start:
-            QMessageBox.warning(self, "Invalid range",
-                                "End year must be ≥ start year.")
+            QMessageBox.warning(
+                self,
+                "Période invalide",
+                "L’année de fin doit être supérieure ou égale à l’année de début.",
+            )
             return
 
         source = 'mf' if self._src_combo.currentIndex() == 0 else 'isd'
 
         logger.info(
-            "Starting download — source: %s | period: %d–%d", source, start, end
+            "Démarrage du téléchargement — source : %s | période : %d–%d",
+            source, start, end,
         )
 
         self._btn_download.setEnabled(False)
-        self._btn_download.setText("Downloading…")
+        self._btn_download.setText("Téléchargement en cours…")
         self._results_box.setVisible(False)
 
         self._worker = DownloadWorker(
@@ -565,9 +607,9 @@ class MainWindow(QMainWindow):
         output_dir: str,
     ) -> None:
         """Populate the results panel and re-enable the download button."""
-        logger.info("Pipeline complete — output in '%s'.", output_dir)
+        logger.info("Pipeline terminé — sortie dans « %s ».", output_dir)
         self._btn_download.setEnabled(True)
-        self._btn_download.setText("Download && generate reports")
+        self._btn_download.setText("Télécharger et générer les rapports")
 
         self._results_widget.populate(
             dataset, station_info, start_year, end_year, output_dir,
@@ -577,10 +619,10 @@ class MainWindow(QMainWindow):
 
     def _on_download_error(self, message: str) -> None:
         """Show an error dialog and re-enable the download button."""
-        logger.error("Download failed: %s", message)
+        logger.error("Échec du téléchargement : %s", message)
         self._btn_download.setEnabled(True)
-        self._btn_download.setText("Download && generate reports")
-        QMessageBox.critical(self, "Download error", message)
+        self._btn_download.setText("Télécharger et générer les rapports")
+        QMessageBox.critical(self, "Erreur de téléchargement", message)
 
     # ------------------------------------------------------------------
     # Graceful shutdown
@@ -591,4 +633,8 @@ class MainWindow(QMainWindow):
         if self._worker is not None and self._worker.isRunning():
             self._worker.quit()
             self._worker.wait(3000)
+        handler = getattr(self, '_qt_log_handler', None)
+        if handler is not None:
+            logging.getLogger().removeHandler(handler)
+            self._qt_log_handler = None
         event.accept()

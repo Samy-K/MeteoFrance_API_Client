@@ -15,7 +15,8 @@ For each selected station the tool produces:
 3. A climatological factsheet PDF (`fiche_climatologique.pdf`).
 
 Two interfaces are available: a **graphical interface** (PyQt6) and a
-**command-line interface**.
+**command-line interface**. Both GUI and CLI are in French. The GUI
+defaults to a daily data preview, with access to the detailed hourly view.
 
 ---
 
@@ -184,8 +185,9 @@ regardless of the previously active source.
 2. Click **Download & generate reports**.
 3. The download runs in a background thread — the log panel streams progress
    in real time.
-4. On completion the results panel shows a station summary, a dataset preview
-   (first 50 rows), and buttons to open the generated PDFs.
+4. On completion the results panel shows a station summary, a data preview
+   (daily by default, switchable to hourly detail — first 50 rows), and
+   buttons to open the generated PDFs.
 
 ---
 

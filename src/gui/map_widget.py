@@ -104,7 +104,7 @@ def _make_html(
 <head>
   <meta charset="utf-8"/>
   <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
-  <title>Station Map</title>
+  <title>Carte des stations</title>
   <link rel="stylesheet"
         href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"/>
   <link rel="stylesheet"
@@ -316,12 +316,12 @@ def _make_html(
       var safeId   = s.id.replace(/'/g, "\\'");
       return '<div class="popup-inner">'
            + '<div class="popup-title" style="color:' + color + '">' + s.name + '</div>'
-           + '<div class="popup-row">ID:&nbsp;&nbsp;&nbsp;&nbsp;<span>' + s.id + '</span></div>'
-           + '<div class="popup-row">Altitude: <span>' + altStr + '</span></div>'
-           + '<div class="popup-row">Period:&nbsp; <span>' + s.begin + ' – ' + s.end + '</span></div>'
+           + '<div class="popup-row">Identifiant :&nbsp;<span>' + s.id + '</span></div>'
+           + '<div class="popup-row">Altitude : <span>' + altStr + '</span></div>'
+           + '<div class="popup-row">Période :&nbsp; <span>' + s.begin + ' – ' + s.end + '</span></div>'
            + '<button class="btn-select" '
            + 'onclick="selectStation(\'' + safeId + '\',\'' + source + '\')">'
-           + '&#10003;&nbsp; Select this station'
+           + '&#10003;&nbsp; Sélectionner cette station'
            + '</button></div>';
     }
 
@@ -462,7 +462,7 @@ class MapWidget(QWidget):
         isd_data = _df_isd_to_list(df_isd) if df_isd is not None else []
 
         logger.info(
-            "Loading map — %d MF stations, %d ISD stations.",
+            "Chargement de la carte — %d stations MF, %d stations ISD.",
             len(mf_data), len(isd_data),
         )
 
@@ -538,7 +538,7 @@ def _df_mf_to_list(df: pd.DataFrame) -> list:
             'alt':   round(float(row['Altitude']), 1)
                      if pd.notna(row.get('Altitude')) else None,
             'begin': str(row.get('DateDebut', ''))[:10],
-            'end':   date_fin if date_fin else 'present',
+            'end':   date_fin if date_fin else 'en cours',
         })
     return result
 
@@ -620,7 +620,7 @@ class MapDialog(QDialog):
         parent=None,
     ):
         super().__init__(parent)
-        self.setWindowTitle("Select a station — interactive map")
+        self.setWindowTitle("Sélectionner une station — carte interactive")
         self.resize(1200, 750)
 
         self._mf_client  = mf_client
@@ -641,8 +641,8 @@ class MapDialog(QDialog):
 
         # Info banner
         self._status = QLabel(
-            "Click a marker to see station details, then press "
-            "<b>Select this station</b> in the popup."
+            "Cliquez sur un marqueur pour afficher les détails de la station, "
+            "puis choisissez <b>Sélectionner cette station</b> dans la fenêtre."
         )
         self._status.setStyleSheet(
             "color: #8b949e; font-size: 11px; padding: 2px 4px;"
@@ -656,7 +656,7 @@ class MapDialog(QDialog):
 
         # Bottom buttons
         btn_row = QHBoxLayout()
-        btn_cancel = QPushButton("Cancel")
+        btn_cancel = QPushButton("Annuler")
         btn_cancel.clicked.connect(self.reject)
         btn_row.addStretch()
         btn_row.addWidget(btn_cancel)
@@ -683,7 +683,9 @@ class MapDialog(QDialog):
                 ``USAF-WBAN`` composite).
             source: ``'mf'`` or ``'isd'``.
         """
-        self._status.setText(f"Resolving station {station_id} ({source})…")
+        self._status.setText(
+            f"Chargement de la station {station_id} ({source})…"
+        )
 
         try:
             if source == 'mf':
@@ -691,17 +693,20 @@ class MapDialog(QDialog):
             else:
                 station, station_info = self._resolve_isd(station_id)
         except Exception as exc:
-            logger.error("Could not resolve station %s: %s", station_id, exc)
-            self._status.setText(f"Error: {exc}")
+            logger.error(
+                "Impossible de résoudre la station %s : %s", station_id, exc
+            )
+            self._status.setText(f"Erreur : {exc}")
             return
 
         self._result = (station, source, station_info)
         row = station_info.iloc[0]
         self._status.setText(
-            f"Selected: {row.get('Nom', '—')}  ({row.get('ID', '—')})"
+            f"Sélectionnée : {row.get('Nom', '—')}  ({row.get('ID', '—')})"
         )
         logger.info(
-            "Map station confirmed — %s (%s)", row.get('Nom', '?'), source
+            "Station confirmée sur la carte — %s (%s)",
+            row.get('Nom', '?'), source,
         )
         self.accept()
 
@@ -719,12 +724,14 @@ class MapDialog(QDialog):
         """
         if self._mf_client is None:
             raise RuntimeError(
-                "No Météo-France API client available. "
-                "Configure your credentials first."
+                "Aucun client API Météo-France disponible. "
+                "Configurez d’abord vos identifiants."
             )
         info = self._mf_client.get_station_info(station_id)
         if info is None or info.empty:
-            raise RuntimeError(f"Station '{station_id}' not found via DPClim API.")
+            raise RuntimeError(
+                f"Station « {station_id} » introuvable via l’API DPClim."
+            )
         return station_id, info
 
     def _resolve_isd(self, station_id: str):
@@ -749,7 +756,9 @@ class MapDialog(QDialog):
         # Reconstruct USAF / WBAN from composite ID
         parts = station_id.split('-')
         if len(parts) != 2:
-            raise RuntimeError(f"Invalid ISD station ID format: '{station_id}'.")
+            raise RuntimeError(
+                f"Format d’identifiant ISD invalide : « {station_id} »."
+            )
         usaf_str, wban_str = parts
 
         df = self._df_isd.copy()
@@ -763,7 +772,9 @@ class MapDialog(QDialog):
         hits = df[mask]
 
         if hits.empty:
-            raise RuntimeError(f"ISD station '{station_id}' not found in catalogue.")
+            raise RuntimeError(
+                f"Station ISD « {station_id} » introuvable dans le catalogue."
+            )
 
         row  = hits.iloc[0]
         info = self._isd_client.get_station_info(row)
