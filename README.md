@@ -1,44 +1,35 @@
 # MeteoFrance API Client
 
-A Python tool for downloading, processing, and reporting hourly surface
-meteorological data from two complementary sources:
+Client Python de données météorologiques Météo-France / NOAA,
+avec restitution française et export journalier principal.
 
-- **Météo-France DPClim** — French national network (~4 000 stations,
-  French metropolitan territory + overseas).
+Fork adapté de [`Samy-K/MeteoFrance_API_Client`](https://github.com/Samy-K/MeteoFrance_API_Client)
+pour une restitution française et des données journalières.
+Ce projet n’est affilié ni à Météo-France ni à la NOAA.
+
+Deux sources complémentaires :
+
+- **Météo-France DPClim** — réseau national français (~4 000 stations,
+  métropole + outre-mer).
 - **NOAA ISD-Lite** — NCEI Integrated Surface Database (~26 000 stations
-  worldwide, hourly data back to the 1970s for major airports).
+  mondiales, données horaires souvent depuis les années 1970 pour les
+  grands aéroports).
 
-For each selected station the tool produces:
+Pour chaque station sélectionnée, l'outil produit :
 
-1. A commented CSV file with the processed hourly dataset.
-2. A multi-page quality-control PDF (`controle_qualite.pdf`).
-3. A climatological factsheet PDF (`fiche_climatologique.pdf`).
+1. **CSV journalier français** — restitution principale
+2. **CSV horaire français** — détail et traçabilité
+3. **rapport de contrôle qualité** (`controle_qualite.pdf`)
+4. **fiche climatologique** (`fiche_climatologique.pdf`)
 
-Two interfaces are available: a **graphical interface** (PyQt6) and a
-**command-line interface**. Both GUI and CLI are in French. The GUI
-defaults to a daily data preview, with access to the detailed hourly view.
-
----
-
-## Windows Executable (no Python required)
-
-> For users who do not have Python installed.
-
-**[Download MeteoFrance_Client_v1.1.0.zip](https://github.com/Samy-K/MeteoFrance_API_Client/releases/download/v1.1.0/MeteoFrance_Client_v1.1.0.zip)**
-
-1. Extract the zip — you get `MeteoFrance_Client.exe` and `API_config.txt`
-2. Edit `API_config.txt` and paste your Météo-France token (see [token setup](#météo-france-api-token--step-by-step))
-3. Run `MeteoFrance_Client.exe`
-
-All releases: <https://github.com/Samy-K/MeteoFrance_API_Client/releases/tag/v1.1.0>
-
-![MeteoFrance API Client — GUI](assets/screenshot_gui.png)
+Deux interfaces sont disponibles : une **interface graphique** (PyQt6) et une
+**interface en ligne de commande**. Les deux sont en français. La GUI
+affiche par défaut l’aperçu journalier, avec accès à la vue horaire détaillée.
 
 ---
 
 ## Table of Contents
 
-- [Windows Executable](#windows-executable-no-python-required)
 - [Requirements](#requirements)
 - [Installation](#installation)
 - [Configuration](#configuration) — [Météo-France token setup](#météo-france-api-token--step-by-step)
@@ -56,6 +47,7 @@ All releases: <https://github.com/Samy-K/MeteoFrance_API_Client/releases/tag/v1.
 ## Requirements
 
 - Python ≥ 3.10
+- Python 3.12 recommandé et validé sur dev1
 - [`pandas`](https://pandas.pydata.org/) ≥ 2.0
 - [`requests`](https://docs.python-requests.org/)
 - [`matplotlib`](https://matplotlib.org/)
@@ -68,15 +60,30 @@ All releases: <https://github.com/Samy-K/MeteoFrance_API_Client/releases/tag/v1.
 ## Installation
 
 ```bash
-git clone https://github.com/Samy-K/MF_API_CLIENT.git
-cd MF_API_CLIENT
+git clone https://github.com/Bjonat/MeteoFrance_API_Client.git
+cd MeteoFrance_API_Client
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+```
+
+Windows (PowerShell) :
+
+```powershell
+git clone https://github.com/Bjonat/MeteoFrance_API_Client.git
+cd MeteoFrance_API_Client
+py -3.12 -m venv .venv
+.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
 pip install -r requirements.txt
 ```
 
 ### Development
 
-For the regression test suite, contributor setup on Ubuntu/dev1, and
-headless GUI smoke checks, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+Pour la suite de tests, l’environnement contributeur Ubuntu/dev1 et les
+smokes GUI headless, voir [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) et
+[docs/VALIDATION.md](docs/VALIDATION.md).
 
 ---
 
@@ -84,22 +91,22 @@ headless GUI smoke checks, see [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ### Météo-France API token — step by step
 
-> The NOAA ISD-Lite source requires **no credentials** — skip this section if
-> you only need worldwide NOAA data.
+> La source NOAA ISD-Lite ne nécessite **aucune credential** — ignorez cette
+> section si vous n’utilisez que les données NOAA mondiales.
 
-1. **Create an account** at <https://portail-api.meteofrance.fr/web/en/>
+1. **Créer un compte** sur <https://portail-api.meteofrance.fr/web/en/>
 
-2. **Subscribe to the Climatological Data API** (free):  
+2. **S’abonner à l’API Climatological Data** (gratuit) :
    *Climatology → Climatological data → Subscribe for free*
 
-3. **Generate a token**:  
-   Go to <https://portail-api.meteofrance.fr/web/en/dashboard>  
-   (*Account → My APIs*), then click **Generate Token** and copy the result.
+3. **Générer un token** :
+   Aller sur <https://portail-api.meteofrance.fr/web/en/dashboard>
+   (*Account → My APIs*), puis **Generate Token** et copier le résultat.
 
-4. **Set the token** — choose one of:
-   - Open `API_config.txt` and paste the token after `TOKEN =`
-   - In the GUI, click **Configure API…** and paste it into the *TOKEN* field,
-     then click *Save*
+4. **Configurer le token** — l’une des options :
+   - Ouvrir `API_config.txt` et coller le token après `TOKEN =`
+   - Dans la GUI, cliquer **Configurer l’API…**, coller le *TOKEN*, puis
+     *Enregistrer*
 
 ```ini
 [Parameters]
@@ -108,41 +115,41 @@ DATA_SERVER    = https://public-api.meteofrance.fr/public/DPClim/v1
 TOKEN          = <paste your token here>
 ```
 
-> **Token lifetime**: static tokens do not expire, but can be revoked and
-> regenerated from the dashboard at any time.  
-> If you also set `APPLICATION_ID` (OAuth2 client credentials), the client
-> automatically fetches a fresh token on any HTTP 401 response.
+> **Durée de vie du token** : les tokens statiques n’expirent pas, mais
+> peuvent être révoqués et régénérés depuis le tableau de bord.
+> Si `APPLICATION_ID` est aussi renseigné (OAuth2 client credentials), le
+> client récupère automatiquement un nouveau token sur toute réponse HTTP 401.
 
 ---
 
 ## First-time setup — station catalogues
 
-Two local catalogue files are required before the main application can run.
+Deux catalogues locaux sont nécessaires avant le premier lancement.
 
 ### Météo-France stations (~25 min)
 
-Queries the DPClim API for all ~4 000 stations across all departments:
+Interroge l’API DPClim pour ~4 000 stations tous départements :
 
 ```bash
 python src/fetch_mf_stations.py
 ```
 
-Output: `weather_stations_infos/mf_stations.csv`
+Sortie : `weather_stations_infos/mf_stations.csv`
 
-The script supports **resume/checkpoint**: if interrupted, re-running it
-skips already-fetched stations and appends new rows.
+Le script gère la **reprise / checkpoint** : en cas d’interruption, un
+relancement reprend sans tout recommencer.
 
-### NOAA ISD stations (a few seconds)
+### NOAA ISD stations (quelques secondes)
 
-Downloads the public NOAA ISD catalogue in a single HTTP request:
+Télécharge le catalogue public NOAA ISD en une requête HTTP :
 
 ```bash
 python src/fetch_isd_stations.py
 ```
 
-Output: `weather_stations_infos/isd_stations.csv`
+Sortie : `weather_stations_infos/isd_stations.csv`
 
-Re-run at any time to refresh the catalogue.
+Relancer à tout moment pour rafraîchir le catalogue.
 
 ---
 
@@ -152,42 +159,44 @@ Re-run at any time to refresh the catalogue.
 python main_gui.py
 ```
 
-The graphical interface is the recommended entry point.
+L’interface graphique est le point d’entrée recommandé.
 
 ### Layout
 
-The window is split into two panels:
+Fenêtre en deux panneaux :
 
-- **Left panel** — configuration: data source, API credentials, station
-  search, year range, and download button.
-- **Right panel** — activity log (live, colour-coded by log level) and
-  results panel (dataset preview + PDF report buttons).
+- **Panneau gauche** — configuration : source de données, credentials API,
+  recherche de station, plage d’années, bouton de téléchargement.
+- **Panneau droit** — journal d’activité (temps réel, coloré par niveau) et
+  panneau de résultats (aperçu du jeu + boutons PDF).
 
 ### Station selection
 
-Five search modes are available, selectable via radio buttons:
+Cinq modes de recherche, via boutons radio :
 
 | Mode | Description |
 |------|-------------|
-| **By interactive map** *(default)* | Opens a full-screen Leaflet.js map with all MF (blue) and ISD (green) stations. Click a marker, then press *Select this station* in the popup. |
-| By department | Lists all MF stations in a chosen French department. |
-| By station ID | Direct entry of a known DPClim station ID. |
-| By name | Substring search in the local station catalogue. |
-| By coordinates | Finds the 10 nearest stations (Haversine distance). |
+| **Carte interactive** *(défaut)* | Carte Leaflet plein écran avec stations MF (bleu) et ISD (vert). Cliquer un marqueur, puis sélectionner la station dans la popup. |
+| Par département | Liste des stations MF d’un département français. |
+| Par identifiant de station | Saisie directe d’un identifiant DPClim connu. |
+| Par nom | Recherche par sous-chaîne dans le catalogue local. |
+| Par coordonnées | 10 stations les plus proches (distance haversine). |
 
-When a station is selected from the interactive map, the **data source
-combo is updated automatically** to match the selected station (MF or ISD),
-regardless of the previously active source.
+Lorsqu’une station est choisie sur la carte, la **source de données** est
+mise à jour automatiquement (MF ou ISD).
 
 ### Download and reports
 
-1. Select a station and adjust the year range.
-2. Click **Download & generate reports**.
-3. The download runs in a background thread — the log panel streams progress
-   in real time.
-4. On completion the results panel shows a station summary, a data preview
-   (daily by default, switchable to hourly detail — first 50 rows), and
-   buttons to open the generated PDFs.
+1. Sélectionner une station et ajuster la plage d’années.
+2. Cliquer **Télécharger et générer les rapports**.
+3. Le téléchargement tourne en arrière-plan — le journal affiche la progression.
+4. À la fin, le panneau de résultats propose :
+   - un résumé de station ;
+   - un aperçu **Vue journalière (principale)** (basculable vers
+     **Vue horaire (détail)** — 50 premières lignes) ;
+   - les boutons **Ouvrir le rapport de contrôle qualité**,
+     **Ouvrir la fiche climatologique**,
+     **Ouvrir le dossier de sortie**.
 
 ---
 
@@ -197,34 +206,34 @@ regardless of the previously active source.
 python main.py
 ```
 
-The script is fully interactive:
+Script interactif :
 
 ```
-  Select data source:
-    [1]  Météo-France  (DPClim API — French stations)
-    [2]  NOAA ISD-Lite (Integrated Surface Database — worldwide)
+  Sélectionnez la source de données :
+
+    [1]  Météo-France (API DPClim — stations françaises)
+    [2]  NOAA ISD-Lite (base mondiale)
 ```
 
 ### Météo-France flow
 
-1. Choose a station selection mode:
-   - **By department** — lists all stations in a French department.
-   - **By station ID** — direct entry of a known DPClim ID.
-   - **By name** — substring search (requires `mf_stations.csv`).
-   - **By coordinates** — finds the 10 nearest stations (requires `mf_stations.csv`).
-2. Confirm the year range.
-3. Confirm the order placement.
-4. The script places one order per year, polls for readiness, and downloads
-   the CSV files.
+1. Choisir un mode de sélection :
+   - **Par département** — stations d’un département français.
+   - **Par identifiant** — saisie directe d’un ID DPClim.
+   - **Par nom** — recherche par sous-chaîne (nécessite `mf_stations.csv`).
+   - **Par coordonnées** — 10 stations les plus proches (nécessite `mf_stations.csv`).
+2. Confirmer la plage d’années.
+3. Confirmer la création de commande.
+4. Une commande par année est créée, interrogée, puis téléchargée.
 
 ### NOAA ISD flow
 
-1. Choose a station search mode:
-   - **By name** — case-insensitive substring search.
-   - **By coordinates** — finds the 10 nearest stations (Haversine distance).
-2. Confirm the year range.
-3. The script downloads and decompresses one `.gz` file per year directly
-   into memory — no intermediate files.
+1. Choisir un mode de recherche :
+   - **Par nom** — recherche insensible à la casse.
+   - **Par coordonnées** — stations les plus proches (haversine).
+2. Confirmer la plage d’années.
+3. Un fichier `.gz` par année est téléchargé et décompressé en mémoire —
+   aucun fichier intermédiaire.
 
 ### Coordinate input formats
 
@@ -241,15 +250,28 @@ The script is fully interactive:
 
 ## Output files
 
-All outputs are written to a directory named `out_{station_id}_{station_name}/`:
+Tous les fichiers sont écrits dans `out_{station_id}_{station_name}/` :
 
 | File | Description |
 |------|-------------|
-| `DONNEES_JOURNALIERES_{id}_{name}_{start}-{end}.csv` | Primary user-facing daily meteorological dataset (French column names, UTC calendar days, `#`-prefixed station and granularity metadata). |
-| `DONNEES_HORAIRES_{id}_{name}_{start}-{end}.csv` | Detailed hourly dataset retained for quality control and traceability, with `#`-prefixed French station metadata and per-variable quality-flag columns (`Qualite_Temperature_air`, `Qualite_Vitesse_vent`, …). |
-| `controle_qualite.pdf` | Multi-page quality-control report in French (cover + coherence page + one page per variable). |
-| `fiche_climatologique.pdf` | Rapport climatologique multi-pages en français (couverture + une page par groupe de variables). |
-| `figures/*.png` | Individual figure exports (one per PDF page, 150 dpi). |
+| `DONNEES_JOURNALIERES_*.csv` | Restitution principale : agrégation journalière UTC, colonnes françaises, métadonnées `#`. |
+| `DONNEES_HORAIRES_*.csv` | Détail horaire pour traçabilité / QC, avec colonnes `Qualite_*`. |
+| `controle_qualite.pdf` | Rapport de contrôle qualité multi-pages (français). |
+| `fiche_climatologique.pdf` | Fiche climatologique multi-pages (français). |
+| `sheets/*.png` | Pages A4 exportées (150 dpi). |
+| `figs/*.png` | Sous-figures individuelles (300 dpi). |
+
+### CSV journalier
+
+Chaque ligne représente une **journée UTC 00:00–23:00** avec **24 heures
+attendues** et un indicateur de **complétude temporelle**.
+
+Principes d’agrégation (détail dans
+[docs/DAILY_AGGREGATION.md](docs/DAILY_AGGREGATION.md)) :
+
+- `T` → moyenne / min / max
+- `RR1` → cumul
+- `DD` → moyenne circulaire
 
 ---
 
@@ -335,15 +357,20 @@ Full field documentation: <https://portail-api.meteofrance.fr/web/en/>
 | `N` | Sky cover | oktas |
 | `RR1` | Hourly liquid precipitation | mm |
 
-`U` and `UABS` are derived from `T` and `TD` using the August-Roche-Magnus
-approximation. Radiation variables (`GLO`, `DIR`, `DIF`, `INFRAR`) are not
-available in ISD-Lite — the factsheet radiation page is skipped automatically.
+`U` et `UABS` sont dérivés de `T` et `TD` via l’approximation
+August-Roche-Magnus. Les variables de rayonnement (`GLO`, `DIR`, `DIF`,
+`INFRAR`) sont absentes d’ISD-Lite — la page rayonnement de la fiche est
+ignorée automatiquement.
 
 ---
 
 ## Quality control methodology
 
-Five flag types are applied to each variable independently:
+Cinq types de drapeaux sont appliqués à chaque variable indépendamment.
+
+Les codes ci-dessous sont des **codes internes techniques** ; ils ne
+correspondent pas aux **libellés français de restitution** exportés dans
+les CSV (`Qualite_*`) et les PDF.
 
 | Flag | Description |
 |------|-------------|
@@ -362,15 +389,18 @@ Cross-variable coherence checks are also performed:
 | RR1 > 0, U = 0 | Precipitation recorded with zero relative humidity. |
 | GLO at night | Global radiation > 5 W/m² during astronomical night. |
 
-Flag codes are stored in `FLAG_{var}` columns in the output CSV.  Multiple
-flags on the same observation are separated by `|` (e.g. `ABSURD|CONTEXTUAL`).
+Les codes internes sont stockés dans des colonnes `FLAG_{var}` du jeu
+canonique. Plusieurs drapeaux sur la même observation sont séparés par `|`
+(ex. `ABSURD|CONTEXTUAL`).
 
 ---
 
 ## License
 
-This project is licensed under the **Apache License 2.0**.  
+This project is licensed under the **Apache License 2.0**.
 See the [LICENSE](LICENSE) file for details.
+
+Fork adapté pour restitution française et données journalières.
 
 ---
 

@@ -125,10 +125,15 @@ class DatasetManager:
             columns = default_columns
         missing = [c for c in columns if c not in self.data.columns]
         if missing:
-            logger.warning("Column(s) absent from dataset and skipped: %s", missing)
+            logger.warning(
+                "Colonne(s) absente(s) du jeu de données et ignorée(s) : %s",
+                missing,
+            )
             columns = [c for c in columns if c in self.data.columns]
         if not columns:
-            raise ValueError("No requested columns are present in the dataset.")
+            raise ValueError(
+                "Aucune des colonnes demandées n’est présente dans le jeu de données."
+            )
         subset_data = self.data[columns].copy()
         subset_data['DATE'] = pd.to_datetime(subset_data['DATE'], format='%Y%m%d%H')
         return DatasetManager(subset_data)
@@ -178,7 +183,7 @@ class DatasetManager:
         export_df = prepare_french_csv_export(self.data)
         export_df.to_csv(file_name, index=False, mode="a", encoding="utf-8")
 
-        logger.info("Subset saved as %s", file_name)
+        logger.info("Données horaires enregistrées : %s", file_name)
 
     def save_daily_as_csv(
         self,
@@ -235,7 +240,7 @@ class DatasetManager:
         export_df = prepare_french_daily_csv_export(daily)
         export_df.to_csv(file_name, index=False, mode="a", encoding="utf-8")
 
-        logger.info("Daily dataset saved as %s", file_name)
+        logger.info("Données journalières enregistrées : %s", file_name)
 
     def add_quality_flags(self, all_checks: dict) -> None:
         """Attach per-variable quality-flag columns to the internal DataFrame.
@@ -270,4 +275,4 @@ class DatasetManager:
             file_path = f'command_{order_id}_RAW_DATA.csv'
             if os.path.exists(file_path):
                 os.remove(file_path)
-                logger.info("Deleted temporary file: %s", file_path)
+                logger.info("Fichier temporaire supprimé : %s", file_path)

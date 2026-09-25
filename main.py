@@ -88,7 +88,11 @@ def _run_meteofrance():
         BASE_API_URL,
     )
 
-    client = Client(api_key=api_key, base_url=BASE_API_URL)
+    client = Client(
+        api_key=api_key.strip() or None,
+        application_id=application_id.strip() or None,
+        base_url=BASE_API_URL,
+    )
 
     # --- Station selection mode ---
     print("\n  Mode de sélection de la station :")
