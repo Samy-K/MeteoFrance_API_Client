@@ -55,6 +55,12 @@ logging.getLogger().addHandler(handler)
 logger = logging.getLogger(__name__)
 
 
+def _confirm_yes(prompt: str) -> bool:
+    """Return True unless the user declines with n / non / no."""
+    answer = input(prompt).strip().lower()
+    return answer not in ('n', 'non', 'no')
+
+
 # ---------------------------------------------------------------------------
 # Source-specific acquisition flows
 # ---------------------------------------------------------------------------
@@ -74,18 +80,23 @@ def _run_meteofrance():
     BASE_API_URL   = config.get("Parameters", "DATA_SERVER")
     api_key        = config.get("Parameters", "TOKEN").replace('"', '')
 
-    logger.info("Credentials — APPLICATION_ID: %s | SERVER: %s | TOKEN: %s....",
-                application_id, BASE_API_URL, api_key[:32])
+    logger.info(
+        "Identifiants — APPLICATION_ID configuré : %s | TOKEN configuré : %s | "
+        "Serveur : %s",
+        "oui" if application_id.strip() else "non",
+        "oui" if api_key.strip() else "non",
+        BASE_API_URL,
+    )
 
     client = Client(api_key=api_key, base_url=BASE_API_URL)
 
     # --- Station selection mode ---
-    print("\n  Station selection mode:")
-    print("    [1]  By department")
-    print("    [2]  By station ID  (direct entry)")
-    print("    [3]  By name        (requires mf_stations.csv)")
-    print("    [4]  By coordinates (requires mf_stations.csv)")
-    while (sel_mode := input("\n  Mode: ").strip()) not in ('1', '2', '3', '4'):
+    print("\n  Mode de sélection de la station :")
+    print("    [1]  Par département")
+    print("    [2]  Par identifiant  (saisie directe)")
+    print("    [3]  Par nom          (nécessite mf_stations.csv)")
+    print("    [4]  Par coordonnées  (nécessite mf_stations.csv)")
+    while (sel_mode := input("\n  Mode : ").strip()) not in ('1', '2', '3', '4'):
         pass
 
     if sel_mode == '1':
@@ -94,17 +105,22 @@ def _run_meteofrance():
             '978', '984', '986', '987', '988', '989',
         ]
         while (DEPARTEMENT := input(
-            "\nDepartment number (1–95, or 971/972/973/974/975/976/984/986/987/988/989): "
+            "\nNuméro de département "
+            "(1–95, ou 971/972/973/974/975/976/984/986/987/988/989) : "
         ).strip()) not in VALID_DEPTS:
             pass
         stations = client.get_stations_list(DEPARTEMENT)
         if not stations:
-            logger.error("Failed to retrieve station list for department %s.", DEPARTEMENT)
+            logger.error(
+                "Impossible de récupérer la liste des stations "
+                "pour le département %s.",
+                DEPARTEMENT,
+            )
             return None, None, None, None, None
         selected_station = select_mf_from_dept(stations)
 
     elif sel_mode == '2':
-        selected_station = input("\nEnter station ID: ").strip()
+        selected_station = input("\nSaisissez l’identifiant de la station : ").strip()
 
     elif sel_mode == '3':
         df_mf = load_mf_stations()
@@ -116,10 +132,13 @@ def _run_meteofrance():
 
     station_info = client.get_station_info(selected_station)
     if station_info is None or station_info.empty:
-        logger.error("Could not retrieve info for station '%s'. Check the ID and try again.",
-                     selected_station)
+        logger.error(
+            "Impossible de récupérer les informations de la station « %s ». "
+            "Vérifiez l’identifiant et réessayez.",
+            selected_station,
+        )
         return None, None, None, None, None
-    logger.info("Selected station:")
+    logger.info("Station sélectionnée :")
     for col in station_info.columns:
         logger.info("  %s : %s", col, station_info.iloc[0][col])
 
@@ -131,33 +150,43 @@ def _run_meteofrance():
     )
 
     while not (annee_minimale <= (B_annee := int(
-        input("Please enter a starting year >= DateDebut (YYYY format) : ")
+        input(
+            "Saisissez l’année de début >= DateDebut (format AAAA) : "
+        )
     )) <= annee_maximale):
         pass
     while not (B_annee <= (E_annee := int(
-        input("Please enter a ending year <= DateFin (YYYY format)    : ")
+        input(
+            "Saisissez l’année de fin <= DateFin (format AAAA) : "
+        )
     )) <= annee_maximale):
         pass
 
-    logger.info("Order summary — station: %s | period: %d–%d",
-                station_info.iloc[0]['ID'], B_annee, E_annee)
-    if input("\nPlace Order ? (Y/n) : ").strip().lower() == 'n':
-        logger.info("Order cancelled.")
+    logger.info(
+        "Récapitulatif de la commande — station : %s | période : %d–%d",
+        station_info.iloc[0]['ID'], B_annee, E_annee,
+    )
+    if not _confirm_yes("\nPasser la commande ? (O/n) : "):
+        logger.info("Commande annulée.")
         return None, None, None, None, None
 
     order_id = client.order_station_data(selected_station, B_annee, E_annee)
     if not order_id:
         return None, None, None, None, None
-    logger.info("Order(s) placed successfully. IDs: %s", order_id)
+    logger.info("Commande(s) passée(s) avec succès. Identifiants : %s", order_id)
     client.download_command_file(order_id)
 
     downloaded = [oid for oid in order_id if os.path.exists(f"command_{oid}_RAW_DATA.csv")]
     missing    = [oid for oid in order_id if oid not in downloaded]
     if missing:
-        logger.warning("%d file(s) could not be downloaded and will be skipped: %s",
-                       len(missing), missing)
+        logger.warning(
+            "%d fichier(s) n’ont pas pu être téléchargés et seront ignorés : %s",
+            len(missing), missing,
+        )
     if not downloaded:
-        logger.error("No files were downloaded. Aborting data processing.")
+        logger.error(
+            "Aucun fichier n’a été téléchargé. Arrêt du traitement des données."
+        )
         return None, None, None, None, None
 
     dataset      = DatasetManager.from_csv(downloaded)
@@ -177,41 +206,50 @@ def _run_isd():
     isd = ISDClient()
 
     # Search mode selection
-    print("\n  Station search mode:")
-    print("    [1]  By name")
-    print("    [2]  By coordinates (nearest station)")
-    while (search_mode := input("\n  Mode: ").strip()) not in ('1', '2'):
+    print("\n  Mode de recherche de station :")
+    print("    [1]  Par nom")
+    print("    [2]  Par coordonnées (station la plus proche)")
+    while (search_mode := input("\n  Mode : ").strip()) not in ('1', '2'):
         pass
 
     if search_mode == '1':
         # Name search — retry until at least one result
         while True:
-            query    = input("\nSearch ISD station name (e.g. 'Kennedy', 'Paris', 'Toulouse'): ").strip()
+            query = input(
+                "\nRechercher une station ISD par nom "
+                "(ex. 'Kennedy', 'Paris', 'Toulouse') : "
+            ).strip()
             stations = isd.search_stations(query)
             if stations.empty:
-                logger.warning("No station matches '%s'. Try another name.", query)
+                logger.warning(
+                    "Aucune station ne correspond à « %s ». Essayez un autre nom.",
+                    query,
+                )
                 continue
             break
     else:
         # Coordinate search
-        print("  (accepted formats: 48.85  /  48,85  /  44,38°N  /  4,64°E)")
+        print("  (formats acceptés : 48.85  /  48,85  /  44,38°N  /  4,64°E)")
         while True:
             try:
                 lat = parse_coord(input("\nLatitude  : "))
                 lon = parse_coord(input("Longitude : "))
                 if not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
-                    print("  Out-of-range coordinates. Please retry.")
+                    print("  Coordonnées hors limites. Réessayez.")
                     continue
                 break
             except ValueError as exc:
-                print(f"  {exc}. Please retry.")
+                print(f"  {exc}. Réessayez.")
         n_nearest = 10
-        logger.info("Searching %d nearest stations to (%.4f, %.4f) …", n_nearest, lat, lon)
+        logger.info(
+            "Recherche des %d stations les plus proches de (%.4f, %.4f) …",
+            n_nearest, lat, lon,
+        )
         stations = isd.find_nearest_stations(lat, lon, n=n_nearest)
 
     selected_station = select_isd_station(stations)
     station_info     = isd.get_station_info(selected_station)
-    logger.info("Selected station:")
+    logger.info("Station sélectionnée :")
     for col in station_info.columns:
         logger.info("  %s : %s", col, station_info.iloc[0][col])
 
@@ -224,18 +262,24 @@ def _run_isd():
         annee_maximale = datetime.now().year
 
     while not (annee_minimale <= (B_annee := int(
-        input(f"Please enter a starting year >= {annee_minimale} (YYYY format) : ")
+        input(
+            f"Saisissez l’année de début >= {annee_minimale} (format AAAA) : "
+        )
     )) <= annee_maximale):
         pass
     while not (B_annee <= (E_annee := int(
-        input(f"Please enter an ending year  <= {annee_maximale} (YYYY format) : ")
+        input(
+            f"Saisissez l’année de fin <= {annee_maximale} (format AAAA) : "
+        )
     )) <= annee_maximale):
         pass
 
-    logger.info("Order summary — station: %s | period: %d–%d",
-                station_info.iloc[0]['ID'], B_annee, E_annee)
-    if input("\nDownload data? (Y/n) : ").strip().lower() == 'n':
-        logger.info("Download cancelled.")
+    logger.info(
+        "Récapitulatif de la commande — station : %s | période : %d–%d",
+        station_info.iloc[0]['ID'], B_annee, E_annee,
+    )
+    if not _confirm_yes("\nTélécharger les données ? (O/n) : "):
+        logger.info("Téléchargement annulé.")
         return None, None, None, None, None
 
     final_dataset = isd.download_and_parse(selected_station, B_annee, E_annee)
@@ -249,10 +293,10 @@ def _run_isd():
 def main():
 
     # --- Source selection ---------------------------------------------------
-    print("\n  Select data source:")
-    print("    [1]  Météo-France  (DPClim API — French stations)")
-    print("    [2]  NOAA ISD-Lite (Integrated Surface Database — worldwide)")
-    while (src := input("\n  Source: ").strip()) not in ('1', '2'):
+    print("\n  Sélectionnez la source de données :")
+    print("    [1]  Météo-France (API DPClim — stations françaises)")
+    print("    [2]  NOAA ISD-Lite (base mondiale)")
+    while (src := input("\n  Source : ").strip()) not in ('1', '2'):
         pass
 
     # --- Acquisition --------------------------------------------------------
@@ -267,8 +311,10 @@ def main():
     # --- Quality overview ---------------------------------------------------
     quality_check = final_dataset.check_quality()
 
-    logger.info("Missing data per parameter (%% missing):\n%s",
-                quality_check.to_string())
+    logger.info(
+        "Données manquantes par paramètre (%% de valeurs manquantes) :\n%s",
+        quality_check.to_string(),
+    )
 
     # --- Output directory and file names ------------------------------------
     nom_normalise = unicodedata.normalize('NFD', str(station_info.iloc[0]['Nom']))

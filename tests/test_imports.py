@@ -28,8 +28,14 @@ def test_gui_imports_offscreen() -> None:
     from PyQt6.QtWidgets import QApplication
     from PyQt6.QtWebEngineWidgets import QWebEngineView
 
+    from src.gui.main_window import MainWindow
+    from src.gui.map_widget import MapDialog
     from src.gui.results_widget import ResultsWidget
+    from src.gui.station_selector_widget import StationSelectorWidget
 
     assert QApplication is not None
     assert QWebEngineView is not None
+    assert MainWindow is not None
+    assert StationSelectorWidget is not None
+    assert MapDialog is not None
     assert ResultsWidget is not None

@@ -37,15 +37,15 @@ def load_mf_stations() -> pd.DataFrame:
     """
     if not os.path.exists(MF_STATIONS_CSV):
         logger.error(
-            "Station catalogue '%s' not found. "
-            "Run fetch_mf_stations.py first to generate it.",
+            "Catalogue de stations « %s » introuvable. "
+            "Exécutez d’abord fetch_mf_stations.py pour le générer.",
             MF_STATIONS_CSV,
         )
         sys.exit(1)
     df = pd.read_csv(MF_STATIONS_CSV, dtype={'ID': str})
     for col in ('Latitude', 'Longitude', 'Altitude'):
         df[col] = pd.to_numeric(df[col], errors='coerce')
-    logger.info("Station catalogue loaded — %d stations.", len(df))
+    logger.info("Catalogue de stations chargé — %d stations.", len(df))
     return df
 
 
@@ -62,7 +62,7 @@ def display_mf_stations(df: pd.DataFrame) -> None:
         date_fin = (
             str(row['DateFin'])[:10]
             if pd.notna(row.get('DateFin')) and str(row.get('DateFin', '')) not in ('nan', '')
-            else 'present'
+            else 'en cours'
         )
         dist_str = f"  {row['distance_km']:>7.1f} km" if has_dist else ""
         print(
@@ -83,32 +83,35 @@ def select_mf_by_name(df: pd.DataFrame) -> str:
         str: Station ID chosen by the user.
     """
     while True:
-        query = input("\nStation name search: ").strip()
+        query = input("\nRecherche par nom de station : ").strip()
         hits  = df[df['Nom'].str.contains(query, case=False, na=False)].reset_index(drop=True)
         if hits.empty:
-            logger.warning("No match for '%s'. Try again.", query)
+            logger.warning("Aucun résultat pour « %s ». Réessayez.", query)
             continue
         if len(hits) > 30:
-            logger.warning("%d matches — refine your query (max 30 shown).", len(hits))
+            logger.warning(
+                "%d résultats — affinez votre recherche (30 maximum affichés).",
+                len(hits),
+            )
             hits = hits.iloc[:30].reset_index(drop=True)
         break
 
     display_mf_stations(hits)
 
     if len(hits) == 1:
-        logger.info("Single match — auto-selected.")
+        logger.info("Un seul résultat — sélection automatique.")
         return str(hits.iloc[0]['ID'])
 
     valid = list(hits.index)
     while True:
-        raw = input(f"\nSelect index (0–{valid[-1]}): ").strip()
+        raw = input(f"\nSélectionnez l’index (0–{valid[-1]}) : ").strip()
         try:
             idx = int(raw)
             if idx in valid:
                 return str(hits.loc[idx]['ID'])
         except ValueError:
             pass
-        print("  Invalid index, please retry.")
+        print("  Index invalide, réessayez.")
 
 
 def select_mf_nearest(df: pd.DataFrame) -> str:
@@ -123,17 +126,17 @@ def select_mf_nearest(df: pd.DataFrame) -> str:
     Returns:
         str: Station ID chosen by the user.
     """
-    print("  (accepted formats: 48.85  /  48,85  /  44,38°N  /  4,64°E)")
+    print("  (formats acceptés : 48.85  /  48,85  /  44,38°N  /  4,64°E)")
     while True:
         try:
             lat = parse_coord(input("\nLatitude  : "))
             lon = parse_coord(input("Longitude : "))
             if not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
-                print("  Out-of-range coordinates. Please retry.")
+                print("  Coordonnées hors limites. Réessayez.")
                 continue
             break
         except ValueError as exc:
-            print(f"  {exc}. Please retry.")
+            print(f"  {exc}. Réessayez.")
 
     valid_df = df.dropna(subset=['Latitude', 'Longitude'])
     lat_r = math.radians(lat)
@@ -153,14 +156,14 @@ def select_mf_nearest(df: pd.DataFrame) -> str:
 
     valid = list(nearest.index)
     while True:
-        raw = input(f"\nSelect index (0–{valid[-1]}): ").strip()
+        raw = input(f"\nSélectionnez l’index (0–{valid[-1]}) : ").strip()
         try:
             idx = int(raw)
             if idx in valid:
                 return str(nearest.loc[idx]['ID'])
         except ValueError:
             pass
-        print("  Invalid index, please retry.")
+        print("  Index invalide, réessayez.")
 
 
 def select_mf_from_dept(stations: list) -> str:
@@ -173,14 +176,17 @@ def select_mf_from_dept(stations: list) -> str:
     Returns:
         str: Station ID chosen by the user.
     """
-    logger.info("Stations available for the department (ID : NAME):")
+    logger.info("Stations disponibles dans le département (ID : NOM) :")
     valid_ids = {str(s['id']) for s in stations}
     for s in stations:
         logger.info("  %s : %s", s['id'], s['nom'])
-    selected_id = input("\nEnter wanted station ID: ").strip()
+    selected_id = input("\nSaisissez l’identifiant de la station : ").strip()
     while selected_id not in valid_ids:
-        logger.warning("ID '%s' not in the list. Please try again.", selected_id)
-        selected_id = input("Enter wanted station ID: ").strip()
+        logger.warning(
+            "Identifiant « %s » absent de la liste. Réessayez.",
+            selected_id,
+        )
+        selected_id = input("Saisissez l’identifiant de la station : ").strip()
     return selected_id
 
 
@@ -198,7 +204,7 @@ def select_isd_station(stations: pd.DataFrame) -> pd.Series:
         ValueError: If *stations* is empty.
     """
     if stations.empty:
-        raise ValueError("Empty station list — nothing to select.")
+        raise ValueError("Liste de stations vide — aucune sélection possible.")
 
     has_dist = 'distance_km' in stations.columns
     print()
@@ -213,20 +219,24 @@ def select_isd_station(stations: pd.DataFrame) -> pd.Series:
         )
 
     if len(stations) == 1:
-        logger.info("Single match — auto-selected.")
+        logger.info("Un seul résultat — sélection automatique.")
         return stations.iloc[0]
 
     valid = list(stations.index)
     while True:
-        raw = input(f"\nSelect station index (0–{valid[-1]}): ").strip()
+        raw = input(
+            f"\nSélectionnez l’index de la station (0–{valid[-1]}) : "
+        ).strip()
         try:
             idx = int(raw)
             if idx in valid:
                 break
         except ValueError:
             pass
-        print("  Invalid index, please retry.")
+        print("  Index invalide, réessayez.")
 
     selected = stations.loc[idx]
-    logger.info("Selected: %s  (%s)", selected['STATION NAME'], selected['CTRY'])
+    logger.info(
+        "Sélection : %s  (%s)", selected['STATION NAME'], selected['CTRY']
+    )
     return selected

@@ -143,7 +143,7 @@ def parse_coord(s: str) -> float:
     try:
         return float(s.replace(',', '.'))
     except ValueError:
-        raise ValueError(f"Cannot parse coordinate: '{s}'")
+        raise ValueError(f"Impossible d’interpréter la coordonnée : « {s} »")
 
 
 def label_slug(label: str) -> str:

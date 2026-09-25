@@ -41,6 +41,19 @@ codes internes stables  ≠  libellés de restitution français
 | PR-3 | Export journalier français (`DONNEES_JOURNALIERES_*`) |
 | PR-4 | Rapport de contrôle qualité français (`controle_qualite.pdf`) |
 | PR-5 | Fiche climatologique française (`fiche_climatologique.pdf`) |
+| PR-6 | GUI / CLI français + aperçu journalier par défaut |
+
+## Interfaces GUI / CLI (PR-6)
+
+- Interfaces utilisateur (GUI PyQt6 et CLI) entièrement en français
+- Vue GUI principale = **journalier** (`Vue journalière (principale)`)
+- Vue GUI secondaire = **horaire détaillé** (`Vue horaire (détail)`)
+- Les deux previews réutilisent les mêmes projections de localisation
+  que les CSV correspondants :
+  - journalier : `aggregate_daily()` → `prepare_french_daily_csv_export()`
+  - horaire : `prepare_french_csv_export()`
+- Aucune logique d’agrégation n’est dupliquée dans la GUI
+- `dataset.data` n’est jamais muté par l’aperçu
 
 ## Export CSV horaire (PR-1)
 

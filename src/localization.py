@@ -12,6 +12,7 @@ PR scope
 * PR-3 — daily French CSV (``DONNEES_JOURNALIERES_*``)
 * PR-4 — French quality-control PDF (``controle_qualite.pdf``)
 * PR-5 — French climatological factsheet (``fiche_climatologique.pdf``)
+* PR-6 — French GUI/CLI + daily default preview
 """
 
 from __future__ import annotations

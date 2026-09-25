@@ -45,6 +45,24 @@ _MF_DEPARTMENTS = (
        '978', '984', '986', '987', '988', '989']
 )
 
+# Display-only mapping — selection logic keeps original column names
+_COLUMN_LABELS_FR = {
+    'ID': 'Identifiant',
+    'Name': 'Nom',
+    'Nom': 'Nom',
+    'Altitude': 'Altitude',
+    'DateDebut': 'Début',
+    'DateFin': 'Fin',
+    'distance_km': 'Distance (km)',
+    'STATION NAME': 'Nom de la station',
+    'CTRY': 'Pays',
+    'LAT': 'Latitude',
+    'LON': 'Longitude',
+    'ELEV(M)': 'Altitude (m)',
+    'BEGIN': 'Début',
+    'END': 'Fin',
+}
+
 
 class StationSelectorWidget(QWidget):
     """Widget that lets the user search and select a weather station.
@@ -97,15 +115,15 @@ class StationSelectorWidget(QWidget):
         root.setContentsMargins(0, 0, 0, 0)
 
         # --- Search mode radio buttons ----------------------------------
-        mode_box = QGroupBox("Search mode")
+        mode_box = QGroupBox("Mode de recherche")
         mode_lay = QVBoxLayout(mode_box)
 
         self._btn_group  = QButtonGroup(self)
-        self._rb_dept    = QRadioButton("By department")
-        self._rb_id      = QRadioButton("By station ID")
-        self._rb_name    = QRadioButton("By name")
-        self._rb_coords  = QRadioButton("By coordinates")
-        self._rb_map     = QRadioButton("By interactive map")
+        self._rb_dept    = QRadioButton("Par département")
+        self._rb_id      = QRadioButton("Par identifiant de station")
+        self._rb_name    = QRadioButton("Par nom")
+        self._rb_coords  = QRadioButton("Par coordonnées")
+        self._rb_map     = QRadioButton("Carte interactive")
         self._rb_map.setChecked(True)
 
         for rb in (self._rb_dept, self._rb_id, self._rb_name, self._rb_coords, self._rb_map):
@@ -116,17 +134,17 @@ class StationSelectorWidget(QWidget):
         root.addWidget(mode_box)
 
         # --- Dynamic input area -----------------------------------------
-        self._input_box = QGroupBox("Search parameters")
+        self._input_box = QGroupBox("Paramètres de recherche")
         self._input_lay = QVBoxLayout(self._input_box)
         root.addWidget(self._input_box)
 
         # --- Search button -----------------------------------------------
-        self._btn_search = QPushButton("Search")
+        self._btn_search = QPushButton("Rechercher")
         self._btn_search.clicked.connect(self._do_search)
         root.addWidget(self._btn_search)
 
         # --- Results table -----------------------------------------------
-        self._results_box = QGroupBox("Results")
+        self._results_box = QGroupBox("Résultats")
         results_lay = QVBoxLayout(self._results_box)
 
         self._table = QTableWidget()
@@ -141,7 +159,7 @@ class StationSelectorWidget(QWidget):
         self._table.doubleClicked.connect(self._confirm_selection)
         results_lay.addWidget(self._table)
 
-        self._btn_select = QPushButton("Confirm selection")
+        self._btn_select = QPushButton("Confirmer la sélection")
         self._btn_select.setEnabled(False)
         self._btn_select.clicked.connect(self._confirm_selection)
         results_lay.addWidget(self._btn_select)
@@ -197,50 +215,53 @@ class StationSelectorWidget(QWidget):
 
     def _build_dept_inputs(self) -> None:
         from PyQt6.QtWidgets import QComboBox
-        self._input_lay.addWidget(QLabel("Department:"))
+        self._input_lay.addWidget(QLabel("Département :"))
         self._dept_combo = QComboBox()
         self._dept_combo.addItems(_MF_DEPARTMENTS)
         self._input_lay.addWidget(self._dept_combo)
 
     def _build_id_inputs(self) -> None:
-        self._input_lay.addWidget(QLabel("Station ID:"))
+        self._input_lay.addWidget(QLabel("Identifiant de station :"))
         self._id_edit = QLineEdit()
-        self._id_edit.setPlaceholderText("e.g. 75114001")
+        self._id_edit.setPlaceholderText("ex. 75114001")
         self._input_lay.addWidget(self._id_edit)
 
     def _build_name_inputs(self) -> None:
-        label = "Station name:" if self._source == 'mf' else "Station name (substring):"
-        self._input_lay.addWidget(QLabel(label))
+        self._input_lay.addWidget(QLabel("Nom de la station :"))
         self._name_edit = QLineEdit()
-        placeholder = "e.g. Paris, Lyon" if self._source == 'mf' else "e.g. Kennedy, Paris, Toulouse"
+        placeholder = (
+            "ex. Paris, Lyon"
+            if self._source == 'mf'
+            else "ex. Kennedy, Paris, Toulouse"
+        )
         self._name_edit.setPlaceholderText(placeholder)
         self._name_edit.returnPressed.connect(self._do_search)
         self._input_lay.addWidget(self._name_edit)
 
     def _build_coords_inputs(self) -> None:
-        self._input_lay.addWidget(QLabel("Latitude:"))
+        self._input_lay.addWidget(QLabel("Latitude :"))
         self._lat_edit = QLineEdit()
-        self._lat_edit.setPlaceholderText("e.g. 48.85  or  48,85°N")
+        self._lat_edit.setPlaceholderText("ex. 48.85  ou  48,85°N")
         self._input_lay.addWidget(self._lat_edit)
 
-        self._input_lay.addWidget(QLabel("Longitude:"))
+        self._input_lay.addWidget(QLabel("Longitude :"))
         self._lon_edit = QLineEdit()
-        self._lon_edit.setPlaceholderText("e.g. 2.35  or  2,35°E")
+        self._lon_edit.setPlaceholderText("ex. 2.35  ou  2,35°E")
         self._input_lay.addWidget(self._lon_edit)
 
     def _build_map_inputs(self) -> None:
         """Build the input area for the interactive-map search mode."""
         note = QLabel(
-            "The map shows all available stations:\n"
-            "  \u25cf Blue  — Météo-France (DPClim)\n"
-            "  \u25cf Green — NOAA ISD-Lite\n\n"
-            "Zoom, pan, then click a marker and press\n"
-            "\"Select this station\" in the popup."
+            "La carte affiche toutes les stations disponibles :\n"
+            "  \u25cf Bleu — Météo-France (DPClim)\n"
+            "  \u25cf Vert — NOAA ISD-Lite\n\n"
+            "Zoomez ou déplacez la carte, cliquez sur une station,\n"
+            "puis choisissez « Sélectionner cette station »."
         )
         note.setStyleSheet("color: #8b949e; font-size: 11px; padding: 2px;")
         self._input_lay.addWidget(note)
 
-        btn_open = QPushButton("Open interactive map…")
+        btn_open = QPushButton("Ouvrir la carte interactive…")
         btn_open.setStyleSheet(
             "QPushButton { background: #1f6feb; color: white; font-weight: bold;"
             "              padding: 8px; border-radius: 4px; }"
@@ -262,9 +283,14 @@ class StationSelectorWidget(QWidget):
         try:
             df_mf = self._load_mf_catalogue()
         except SystemExit:
-            logger.warning("mf_stations.csv not found — MF stations will not appear on map.")
+            logger.warning(
+                "mf_stations.csv introuvable — les stations Météo-France "
+                "n’apparaîtront pas sur la carte."
+            )
         except Exception as exc:
-            logger.warning("Could not load MF catalogue: %s", exc)
+            logger.warning(
+                "Impossible de charger le catalogue Météo-France : %s", exc
+            )
 
         # Load ISD catalogue if available
         df_isd = None
@@ -274,15 +300,21 @@ class StationSelectorWidget(QWidget):
                 self._isd_client = ISDClient()
             df_isd = self._isd_client._load_history()
         except SystemExit:
-            logger.warning("isd_stations.csv not found — ISD stations will not appear on map.")
+            logger.warning(
+                "isd_stations.csv introuvable — les stations NOAA "
+                "n’apparaîtront pas sur la carte."
+            )
         except Exception as exc:
-            logger.warning("Could not load ISD catalogue: %s", exc)
+            logger.warning(
+                "Impossible de charger le catalogue NOAA : %s", exc
+            )
 
         if df_mf is None and df_isd is None:
             QMessageBox.warning(
-                self, "No catalogues",
-                "Neither mf_stations.csv nor isd_stations.csv were found.\n"
-                "Run fetch_mf_stations.py and/or fetch_isd_stations.py first."
+                self, "Catalogues manquants",
+                "Ni mf_stations.csv ni isd_stations.csv n’ont été trouvés.\n"
+                "Exécutez d’abord fetch_mf_stations.py et/ou "
+                "fetch_isd_stations.py."
             )
             return
 
@@ -326,7 +358,7 @@ class StationSelectorWidget(QWidget):
                 else:
                     self._search_isd_coords()
         except Exception as exc:
-            QMessageBox.warning(self, "Search error", str(exc))
+            QMessageBox.warning(self, "Erreur de recherche", str(exc))
 
     # ------------------------------------------------------------------
     # MF search methods
@@ -334,13 +366,20 @@ class StationSelectorWidget(QWidget):
 
     def _search_mf_dept(self) -> None:
         if self._client is None:
-            QMessageBox.warning(self, "No client", "Configure API credentials first.")
+            QMessageBox.warning(
+                self,
+                "Client indisponible",
+                "Configurez d’abord les identifiants API.",
+            )
             return
         dept     = self._dept_combo.currentText()
         stations = self._client.get_stations_list(dept)
         if not stations:
-            QMessageBox.information(self, "No results",
-                                    f"No stations found for department {dept}.")
+            QMessageBox.information(
+                self,
+                "Aucun résultat",
+                f"Aucune station trouvée pour le département {dept}.",
+            )
             return
 
         # Convert list of dicts to DataFrame for uniform display
@@ -350,16 +389,27 @@ class StationSelectorWidget(QWidget):
 
     def _search_mf_id(self) -> None:
         if self._client is None:
-            QMessageBox.warning(self, "No client", "Configure API credentials first.")
+            QMessageBox.warning(
+                self,
+                "Client indisponible",
+                "Configurez d’abord les identifiants API.",
+            )
             return
         station_id = self._id_edit.text().strip()
         if not station_id:
-            QMessageBox.warning(self, "Input required", "Please enter a station ID.")
+            QMessageBox.warning(
+                self,
+                "Saisie requise",
+                "Saisissez un identifiant de station.",
+            )
             return
         info = self._client.get_station_info(station_id)
         if info is None or info.empty:
-            QMessageBox.information(self, "Not found",
-                                    f"Station '{station_id}' not found.")
+            QMessageBox.information(
+                self,
+                "Introuvable",
+                f"Station « {station_id} » introuvable.",
+            )
             return
         df = pd.DataFrame({'ID': [station_id], 'Name': [info.iloc[0]['Nom']]})
         self._results_df = df
@@ -376,12 +426,20 @@ class StationSelectorWidget(QWidget):
     def _search_mf_name(self) -> None:
         query = self._name_edit.text().strip()
         if not query:
-            QMessageBox.warning(self, "Input required", "Please enter a station name.")
+            QMessageBox.warning(
+                self,
+                "Saisie requise",
+                "Saisissez un nom de station.",
+            )
             return
         df   = self._load_mf_catalogue()
         hits = df[df['Nom'].str.contains(query, case=False, na=False)].head(30).reset_index(drop=True)
         if hits.empty:
-            QMessageBox.information(self, "No results", f"No station matches '{query}'.")
+            QMessageBox.information(
+                self,
+                "Aucun résultat",
+                f"Aucune station ne correspond à « {query} ».",
+            )
             return
         self._results_df = hits
         cols = ['ID', 'Nom', 'Altitude', 'DateDebut', 'DateFin']
@@ -404,14 +462,22 @@ class StationSelectorWidget(QWidget):
     def _search_isd_name(self) -> None:
         query = self._name_edit.text().strip()
         if not query:
-            QMessageBox.warning(self, "Input required", "Please enter a station name.")
+            QMessageBox.warning(
+                self,
+                "Saisie requise",
+                "Saisissez un nom de station.",
+            )
             return
         if self._isd_client is None:
             from src.isd_client import ISDClient
             self._isd_client = ISDClient()
         hits = self._isd_client.search_stations(query)
         if hits.empty:
-            QMessageBox.information(self, "No results", f"No station matches '{query}'.")
+            QMessageBox.information(
+                self,
+                "Aucun résultat",
+                f"Aucune station ne correspond à « {query} ».",
+            )
             return
         self._results_df = hits
         cols = ['STATION NAME', 'CTRY', 'LAT', 'LON', 'ELEV(M)', 'BEGIN', 'END']
@@ -439,11 +505,14 @@ class StationSelectorWidget(QWidget):
             lat = parse_coord(self._lat_edit.text().strip())
             lon = parse_coord(self._lon_edit.text().strip())
         except ValueError as exc:
-            QMessageBox.warning(self, "Invalid coordinates", str(exc))
+            QMessageBox.warning(self, "Coordonnées invalides", str(exc))
             return None, None
         if not (-90 <= lat <= 90) or not (-180 <= lon <= 180):
-            QMessageBox.warning(self, "Out of range",
-                                "Coordinates are out of the valid range.")
+            QMessageBox.warning(
+                self,
+                "Coordonnées hors limites",
+                "Les coordonnées sont hors de la plage valide.",
+            )
             return None, None
         return lat, lon
 
@@ -482,8 +551,9 @@ class StationSelectorWidget(QWidget):
     def _populate_table(self, df: pd.DataFrame, cols: list) -> None:
         """Fill the results QTableWidget from a DataFrame subset."""
         show = df[cols]
+        headers = [_COLUMN_LABELS_FR.get(c, c) for c in cols]
         self._table.setColumnCount(len(cols))
-        self._table.setHorizontalHeaderLabels(cols)
+        self._table.setHorizontalHeaderLabels(headers)
         self._table.setRowCount(len(show))
 
         for r, (_, row) in enumerate(show.iterrows()):
@@ -512,8 +582,11 @@ class StationSelectorWidget(QWidget):
         """Emit ``station_selected`` with the highlighted table row."""
         row = self._table.currentRow()
         if row < 0:
-            QMessageBox.information(self, "No selection",
-                                    "Please click a row in the results table first.")
+            QMessageBox.information(
+                self,
+                "Aucune sélection",
+                "Cliquez d’abord sur une ligne du tableau de résultats.",
+            )
             return
 
         if self._results_df is None or row >= len(self._results_df):
@@ -530,12 +603,20 @@ class StationSelectorWidget(QWidget):
         """Resolve MF station ID → station_info DataFrame and emit signal."""
         station_id = str(selected['ID'])
         if self._client is None:
-            QMessageBox.warning(self, "No client", "Configure API credentials first.")
+            QMessageBox.warning(
+                self,
+                "Client indisponible",
+                "Configurez d’abord les identifiants API.",
+            )
             return
         station_info = self._client.get_station_info(station_id)
         if station_info is None or station_info.empty:
-            QMessageBox.warning(self, "Error",
-                                f"Could not retrieve info for station '{station_id}'.")
+            QMessageBox.warning(
+                self,
+                "Erreur",
+                f"Impossible de récupérer les informations de la station "
+                f"« {station_id} ».",
+            )
             return
         self.station_selected.emit(station_id, station_info, 'mf')
 
