@@ -71,8 +71,7 @@ class Client(object):
         """Initialise the client and configure authentication headers.
 
         Args:
-            api_key (str, optional): Static API token used in the
-                ``apikey`` request header.
+            api_key (str, optional): Static API token sent as a Bearer token in the Authorization header.
             application_id (str, optional): Base-64 client credentials
                 string for OAuth2 client-credentials flow.
             base_url (str, optional): DPClim API base URL.
@@ -88,7 +87,9 @@ class Client(object):
         self.api_key = api_key
         self.application_id = application_id
         if api_key:
-            self.session.headers.update({'apikey': self.api_key})
+            self.session.headers.update({
+	        'Authorization': f'Bearer {self.api_key}'
+	    })
         else:
             self.obtain_oauth2_token()
 
