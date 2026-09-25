@@ -89,7 +89,6 @@ def test_credentials_log_does_not_leak_token(
 ) -> None:
     """_run_meteofrance must log credential status, never token content."""
     import main as main_mod
-    from src.mf_client import Client
 
     cfg = tmp_path / "API_config.txt"
     secret = "SUPER_SECRET_TOKEN_VALUE_ABCDEF1234567890"
@@ -121,8 +120,85 @@ def test_credentials_log_does_not_leak_token(
     joined = "\n".join(r.message for r in caplog.records)
     assert secret not in joined
     assert "SUPER_SECRET" not in joined
+    assert "app-id-xyz" not in joined
     assert "APPLICATION_ID configuré" in joined
     assert "TOKEN configuré" in joined
+
+
+def test_cli_passes_application_id_when_token_empty(
+    monkeypatch, tmp_path
+) -> None:
+    """CLI must forward APPLICATION_ID to Client when TOKEN is blank."""
+    import main as main_mod
+
+    (tmp_path / "API_config.txt").write_text(
+        "[Parameters]\n"
+        "APPLICATION_ID = oauth-client-credentials-test\n"
+        "TOKEN =\n"
+        "DATA_SERVER = https://example.invalid\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    captured: dict = {}
+
+    class FakeClient:
+        def __init__(self, api_key=None, application_id=None, base_url=None):
+            captured["api_key"] = api_key
+            captured["application_id"] = application_id
+            captured["base_url"] = base_url
+
+        def get_stations_list(self, _dept):
+            return []
+
+    monkeypatch.setattr(main_mod, "Client", FakeClient)
+    inputs = iter(["1", "75"])
+    monkeypatch.setattr("builtins.input", lambda _p="": next(inputs))
+
+    result = main_mod._run_meteofrance()
+
+    assert captured["api_key"] is None
+    assert captured["application_id"] == "oauth-client-credentials-test"
+    assert captured["base_url"] == "https://example.invalid"
+    assert result == (None, None, None, None, None)
+
+
+def test_cli_passes_token_when_application_id_empty(
+    monkeypatch, tmp_path
+) -> None:
+    """CLI must forward TOKEN alone when APPLICATION_ID is blank."""
+    import main as main_mod
+
+    (tmp_path / "API_config.txt").write_text(
+        "[Parameters]\n"
+        "APPLICATION_ID =\n"
+        "TOKEN = token-test\n"
+        "DATA_SERVER = https://example.invalid\n",
+        encoding="utf-8",
+    )
+    monkeypatch.chdir(tmp_path)
+
+    captured: dict = {}
+
+    class FakeClient:
+        def __init__(self, api_key=None, application_id=None, base_url=None):
+            captured["api_key"] = api_key
+            captured["application_id"] = application_id
+            captured["base_url"] = base_url
+
+        def get_stations_list(self, _dept):
+            return []
+
+    monkeypatch.setattr(main_mod, "Client", FakeClient)
+    inputs = iter(["1", "75"])
+    monkeypatch.setattr("builtins.input", lambda _p="": next(inputs))
+
+    result = main_mod._run_meteofrance()
+
+    assert captured["api_key"] == "token-test"
+    assert captured["application_id"] is None
+    assert captured["base_url"] == "https://example.invalid"
+    assert result == (None, None, None, None, None)
 
 
 def test_station_selector_empty_list_message_french() -> None:
