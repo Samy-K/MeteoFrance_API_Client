@@ -207,11 +207,18 @@ class Client(object):
             + "/commande-station/horaire"
             + "?id-station={sid}"
             + "&date-deb-periode={y}-01-01T00%3A00%3A00Z"
-            + "&date-fin-periode={y}-12-31T23%3A00%3A00Z"
+            + "&date-fin-periode={end}"
         )
+        # The API rejects an end date in the future ("la date de fin est
+        # future"): for the current year, stop at the last full hour.
+        last_hour = datetime.now(timezone.utc).replace(minute=0, second=0, microsecond=0)
 
         for year in range(int(start_year), int(end_year) + 1):
-            url = order_url_tmpl.format(sid=station_id, y=year)
+            end = min(datetime(year, 12, 31, 23, tzinfo=timezone.utc), last_hour)
+            url = order_url_tmpl.format(
+                sid=station_id, y=year,
+                end=end.strftime("%Y-%m-%dT%H") + "%3A00%3A00Z",
+            )
 
             for attempt in range(1, max_retries + 1):
                 if attempt == 1:
