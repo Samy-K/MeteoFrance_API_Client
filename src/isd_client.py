@@ -46,7 +46,9 @@ from src.utils import resource_path
 logger = logging.getLogger(__name__)
 
 _ISD_STATIONS_CSV = resource_path(os.path.join("weather_stations_infos", "isd_stations.csv"))
-_ISD_LITE_BASE    = "https://www.ncei.noaa.gov/pub/data/noaa/isd-lite"
+# NCEI moved ISD-Lite to the NOAA Open Data bucket on AWS; the old
+# /pub/data/noaa/isd-lite path now redirects to an HTML index.
+_ISD_LITE_BASE    = "https://noaa-isd-pds.s3.amazonaws.com/isd-lite/data"
 _MISSING_FLAG    = -9999
 _MAX_RESULTS     = 30
 _REQUEST_PAUSE   = 0.4   # seconds between yearly downloads (gentle rate-limit)

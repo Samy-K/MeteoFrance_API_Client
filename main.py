@@ -74,8 +74,8 @@ def _run_meteofrance():
     BASE_API_URL   = config.get("Parameters", "DATA_SERVER")
     api_key        = config.get("Parameters", "TOKEN").replace('"', '')
 
-    logger.info("Credentials — APPLICATION_ID: %s | SERVER: %s | TOKEN: %s....",
-                application_id, BASE_API_URL, api_key[:32])
+    logger.info("Credentials — APPLICATION_ID: %s | SERVER: %s | TOKEN: %s",
+                application_id, BASE_API_URL, "set" if api_key else "MISSING")
 
     client = Client(api_key=api_key, base_url=BASE_API_URL)
 
